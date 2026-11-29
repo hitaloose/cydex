@@ -247,6 +247,9 @@ typedef enum {
   STR_SAVES_EMPTY_TITLE,
   STR_SAVES_EMPTY_BODY,
   STR_PLAYTIME_FMT,  /* %u = horas, %02u = minutos */
+  STR_REMAIN_D_FMT,  /* tempo restante curto (indicador com contagem): %u dias */
+  STR_REMAIN_H_FMT,  /* %u horas */
+  STR_REMAIN_M_FMT,  /* %u minutos */
   STR_SAVE_TAB_SUMMARY,
   STR_SAVE_TAB_PARTY,
   STR_SAVE_TAB_BOXES,

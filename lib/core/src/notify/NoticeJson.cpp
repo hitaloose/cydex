@@ -125,6 +125,7 @@ void NoticeJson::end_scalar() {
       {"timeout", &f_.has_timeout, &f_.timeout_bad, &f_.timeout},
       {"bar", &f_.has_bar, &f_.bar_bad, &f_.bar},
       {"ttl", &f_.has_ttl, &f_.ttl_bad, &f_.ttl},
+      {"until", &f_.has_until, &f_.until_bad, &f_.until},
   };
   for (const IntSlot &s : ints) {
     if (strcmp(key_, s.key) != 0) continue;
@@ -150,6 +151,7 @@ void NoticeJson::mark_bad() {
   else if (strcmp(key_, "wake") == 0) f_.wake_bad = true;
   else if (strcmp(key_, "bar") == 0) f_.bar_bad = true;
   else if (strcmp(key_, "ttl") == 0) f_.ttl_bad = true;
+  else if (strcmp(key_, "until") == 0) f_.until_bad = true;
 }
 
 void NoticeJson::step(char ch) {

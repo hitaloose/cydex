@@ -3,11 +3,15 @@
 #
 # A CLI manda no stdin rate_limits.five_hour e .seven_day (used_percentage e
 # resets_at; só em plano Pro/Max, e só depois da 1ª resposta da sessão). Daqui
-# saem duas pílulas com o quanto já foi USADO, como o /usage:
-# PUT /status/quota "5h 20%" e PUT /status/quota7d "7d 45%" (sem a de 7 dias,
-# só a de 5 h). Sem barra; a cor de cada uma: muted até 50%, amarelo até 80%,
-# accent acima. O ttl de cada uma é o tempo até a sua janela renovar: depois
-# disso o número ficaria velho e a pílula some sozinha.
+# saem duas pílulas com o tempo até a janela renovar e o quanto já foi USADO,
+# como o /usage: PUT /status/quota "57m 20%" e PUT /status/quota7d "3d 45%"
+# (sem a de 7 dias, só a de 5 h). O tempo quem conta é o CYD: o script manda
+# text "20%" + until (segundos até o resets_at), e o firmware (api >= 7) põe
+# "57m"/"3h"/"3d" na frente e atualiza sozinho, mesmo com o terminal parado.
+# Firmware antigo ignora o until e mostra só "20%". Sem resets_at, sai o rótulo
+# fixo ("5h 20%"). Sem barra; a cor de cada uma: muted até 50%, amarelo até
+# 80%, accent acima. O ttl de cada uma é o tempo até a sua janela renovar:
+# depois disso o número ficaria velho e a pílula some sozinha.
 #
 # No settings.json do Claude Code:
 #   "statusLine": {"type": "command", "command": "\"$HOME/Development/cydex/tools/cydex_statusline.sh\""}
@@ -32,12 +36,19 @@ reset_at() { printf '%s' "$IN" | jq -r "$1 // empty | floor" 2>/dev/null; }
 put() {
   if [ "$3" -gt 80 ]; then color="#FF5A4E"; elif [ "$3" -gt 50 ]; then color="#F5D547"; else color="#93A0AD"; fi
   ttl=$5
+  text="$2 $3%"
+  until=""
   if [ -n "$4" ]; then
-    ttl=$(($4 - now))
+    left=$(($4 - now))
+    [ "$left" -lt 0 ] && left=0
+    [ "$left" -gt 604800 ] && left=604800  # máx do firmware (7 dias)
+    text="$3%"
+    until=",\"until\":$left"
+    ttl=$left
     [ "$ttl" -lt 60 ] && ttl=60
     [ "$ttl" -gt 86400 ] && ttl=86400  # máx do firmware: a de 7 dias renova pelo carimbo de 10 min
   fi
-  body="{\"text\":\"$2 $3%\",\"text_color\":\"$color\",\"ttl\":$ttl}"
+  body="{\"text\":\"$text\",\"text_color\":\"$color\",\"ttl\":$ttl$until}"
   if [ -n "${CYDEX_DRY:-}" ]; then
     printf 'PUT http://%s/status/%s %s\n' "$HOST" "$1" "$body" >&2
   else

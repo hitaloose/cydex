@@ -461,6 +461,9 @@ void test_status_fields_and_defaults() {
   TEST_ASSERT_EQUAL(37, it.bar);
   TEST_ASSERT_EQUAL_HEX32(0x6FCF6A, it.color);
   TEST_ASSERT_EQUAL(60, it.ttl_s);
+  TEST_ASSERT_EQUAL(0, it.until_s);
+  TEST_ASSERT_EQUAL(StatusError::None, status(R"({"text":"20%","until":3420})", "quota", &it));
+  TEST_ASSERT_EQUAL(3420, it.until_s);
 }
 
 void test_status_errors() {
@@ -474,6 +477,10 @@ void test_status_errors() {
   TEST_ASSERT_EQUAL(StatusError::Color, status(R"({"text":"x","color":"red"})", "a", &it));
   TEST_ASSERT_EQUAL(StatusError::TextColor, status(R"({"text":"x","text_color":"#12"})", "a", &it));
   TEST_ASSERT_EQUAL_STRING("text_color", status_error_field(StatusError::TextColor));
+  TEST_ASSERT_EQUAL(StatusError::Until, status(R"({"text":"x","until":-1})", "a", &it));
+  TEST_ASSERT_EQUAL(StatusError::Until, status(R"({"text":"x","until":604801})", "a", &it));
+  TEST_ASSERT_EQUAL(StatusError::Until, status(R"({"text":"x","until":"1h"})", "a", &it));
+  TEST_ASSERT_EQUAL_STRING("until", status_error_field(StatusError::Until));
 }
 
 static StatusItem chip(const char *id, const char *text, uint32_t ttl = 0) {
@@ -502,10 +509,53 @@ void test_status_board() {
   TEST_ASSERT_EQUAL(StatusError::None, b.put(chip("quota7d", "7d"), 0));
   TEST_ASSERT_EQUAL(StatusError::None, b.put(chip("ci", "ok"), 0));
   TEST_ASSERT_EQUAL(StatusError::Full, b.put(chip("x", "y"), 0));
+  // Ordem alfabética do id, não a de chegada.
+  TEST_ASSERT_EQUAL_STRING("ci", b.at(0).id);
+  TEST_ASSERT_EQUAL_STRING("claude", b.at(1).id);
+  TEST_ASSERT_EQUAL_STRING("quota", b.at(2).id);
+  TEST_ASSERT_EQUAL_STRING("quota7d", b.at(3).id);
   TEST_ASSERT_EQUAL(1, b.remove("ci"));
   TEST_ASSERT_EQUAL(0, b.remove("ci"));
   TEST_ASSERT_EQUAL(3, b.size());
   TEST_ASSERT_EQUAL(3, b.remove_all());
+}
+
+void test_status_order_by_id() {
+  StatusBoard b;
+  b.put(chip("quota7d", "45%"), 0);
+  b.put(chip("quota", "20%"), 0);
+  b.put(chip("claude", "1"), 0);
+  TEST_ASSERT_EQUAL_STRING("claude", b.at(0).id);
+  TEST_ASSERT_EQUAL_STRING("quota", b.at(1).id);
+  TEST_ASSERT_EQUAL_STRING("quota7d", b.at(2).id);
+}
+
+void test_status_countdown_label() {
+  StatusBoard b;
+  char out[STATUS_LABEL_SIZE];
+  b.put(chip("claude", "2"), 0);
+  TEST_ASSERT_EQUAL(-1, b.left_s(0, 5000));
+  status_label(b.at(0), b.left_s(0, 5000), out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("2", out);
+
+  StatusItem q = chip("quota", "20%");
+  q.until_s = 3420;
+  b.put(q, 1000);
+  TEST_ASSERT_EQUAL(3420, b.left_s(1, 1000));
+  status_label(b.at(1), b.left_s(1, 1000), out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("57m 20%", out);
+  status_label(b.at(1), b.left_s(1, 1000 + 3000 * 1000), out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("7m 20%", out);
+  status_label(b.at(1), b.left_s(1, 1000 + 4000 * 1000), out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("0m 20%", out);
+
+  // Mesmo texto com contagem nova: a versão não muda, mas o prazo sim.
+  uint32_t v = b.version();
+  q.until_s = 3 * 86400 + 5;
+  b.put(q, 2000);
+  TEST_ASSERT_EQUAL(v, b.version());
+  status_label(b.at(1), b.left_s(1, 2000), out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("3d 20%", out);
 }
 
 void test_status_ttl_renews_on_put() {
@@ -668,6 +718,8 @@ int main() {
   RUN_TEST(test_status_fields_and_defaults);
   RUN_TEST(test_status_errors);
   RUN_TEST(test_status_board);
+  RUN_TEST(test_status_order_by_id);
+  RUN_TEST(test_status_countdown_label);
   RUN_TEST(test_status_ttl_renews_on_put);
   RUN_TEST(test_http_post_with_body);
   RUN_TEST(test_http_get_no_body_and_long_header);

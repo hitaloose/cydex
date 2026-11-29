@@ -339,7 +339,7 @@ static void status_route(const char *id, bool is_get, bool is_delete) {
       s_status.remove_all();
       reply(204, "No Content");
     } else if (is_get) {
-      static char body[256];
+      static char body[512];  // 4 x (id 16 + rótulo 32 + left + age)
       size_t n = 0;
       body[n++] = '[';
       uint32_t now = millis();
@@ -348,8 +348,13 @@ static void status_route(const char *id, bool is_get, bool is_delete) {
         if (i) body[n++] = ',';
         n += snprintf(body + n, sizeof(body) - n, "{\"id\":");
         json_str(body, sizeof(body) - 2, &n, it.id);
+        // text = o rótulo que o CYD mostra (com a contagem na frente).
+        int32_t left = s_status.left_s(i, now);
+        char label[STATUS_LABEL_SIZE];
+        status_label(it, left, label, sizeof(label));
         n += snprintf(body + n, sizeof(body) - n, ",\"text\":");
-        json_str(body, sizeof(body) - 2, &n, it.text);
+        json_str(body, sizeof(body) - 2, &n, label);
+        if (left >= 0) n += snprintf(body + n, sizeof(body) - n, ",\"left\":%ld", (long)left);
         n += snprintf(body + n, sizeof(body) - n, ",\"age\":%lu}",
                       (unsigned long)((now - s_status.set_ms(i)) / 1000));
       }
@@ -739,10 +744,11 @@ static void finish() {
 
   if (strcmp(path, "/") == 0 && is_get) {
     // api 2: /saves e /dex; api 3: /location; api 4: /status e resposta nos
-    // avisos (actions, GET /notices/<id>); api 5: /wake?ttl; api 6: /settings.
+    // avisos (actions, GET /notices/<id>); api 5: /wake?ttl; api 6: /settings;
+    // api 7: /status com until (contagem) e em ordem do id.
     // Os clientes conferem antes de usar.
     char body[96];
-    snprintf(body, sizeof(body), "{\"name\":\"CYDex\",\"version\":\"" CYDEX_VERSION "\",\"api\":6,\"rssi\":%d}",
+    snprintf(body, sizeof(body), "{\"name\":\"CYDex\",\"version\":\"" CYDEX_VERSION "\",\"api\":7,\"rssi\":%d}",
              (int)WiFi.RSSI());
     reply(200, "OK", body);
     return;

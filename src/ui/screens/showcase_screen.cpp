@@ -88,6 +88,7 @@ lv_obj_t *s_scr;
 // Indicadores (14b): contêiner no rodapé da troca atual e a palavra de status.
 lv_obj_t *s_chips;
 uint32_t s_chips_version;
+char s_chip_label[STATUS_BOARD_CAP][STATUS_LABEL_SIZE];  // o que cada chip mostra (contagem)
 lv_timer_t *s_watch;  // 250 ms: indicadores mudaram? a folha ainda vale?
 // Folha de resposta (15c).
 lv_obj_t *s_wrap;      // balões atuais (escondidos com a folha aberta)
@@ -305,16 +306,32 @@ void build_stats(const SpeciesRecord *rec, bool unseen) {
   }
 }
 
+// Algum chip com contagem ("57m 20%") mudou de rótulo desde o último desenho?
+bool chip_labels_changed() {
+  const StatusBoard &b = statuses();
+  uint32_t now = millis();
+  char label[STATUS_LABEL_SIZE];
+  for (uint8_t i = 0; i < b.size(); i++) {
+    int32_t left = b.left_s(i, now);
+    if (left < 0) continue;
+    status_label(b.at(i), left, label, sizeof(label));
+    if (strcmp(label, s_chip_label[i]) != 0) return true;
+  }
+  return false;
+}
+
 // Chips dos indicadores (14b): ícone opcional, texto curto e barra opcional
 // de 28x4 (o que sobra, na cor do indicador). Com algum, a palavra de status
-// some e fica só o círculo.
+// some e fica só o círculo. Com contagem, o tempo que falta vem antes do texto.
 void refresh_chips() {
   if (!s_chips) return;
   const StatusBoard &b = statuses();
   s_chips_version = b.version();
   lv_obj_clean(s_chips);
+  uint32_t now = millis();
   for (uint8_t i = 0; i < b.size(); i++) {
     const StatusItem &it = b.at(i);
+    status_label(it, b.left_s(i, now), s_chip_label[i], sizeof(s_chip_label[i]));
     lv_obj_t *chip = ui_box(s_chips);
     lv_obj_set_size(chip, LV_SIZE_CONTENT, 16);
     lv_obj_set_style_radius(chip, 8, 0);
@@ -326,7 +343,7 @@ void refresh_chips() {
     lv_obj_set_flex_align(chip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     if (it.has_icon) ui_icon(chip, notice_icon_12(it.icon), it.color);
     // Com barra o texto é só o rótulo dela ("5h"): mais leve.
-    ui_label(chip, it.bar >= 0 ? &font_12_600 : &font_12_700, it.text_color, it.text);
+    ui_label(chip, it.bar >= 0 ? &font_12_600 : &font_12_700, it.text_color, s_chip_label[i]);
     if (it.bar >= 0) {
       lv_obj_t *bar = ui_progress(chip, 28, 4);
       lv_obj_set_style_bg_color(bar, c(theme::BG), 0);
@@ -567,10 +584,11 @@ void on_ask_tap(lv_event_t *e) {
   sheet_open(a.n, a.rev);
 }
 
-// Indicadores mudaram? A folha aberta ainda vale (o pedido pode ter sido
-// respondido no terminal, trocado por outro ou expirado)?
+// Indicadores mudaram (ou o rótulo de uma contagem virou: no máximo 1x/min)?
+// A folha aberta ainda vale (o pedido pode ter sido respondido no terminal,
+// trocado por outro ou expirado)?
 void on_watch(lv_timer_t *) {
-  if (statuses().version() != s_chips_version) refresh_chips();
+  if (s_chips && (statuses().version() != s_chips_version || chip_labels_changed())) refresh_chips();
   if (!s_sheet) return;
   int i = notices().find(s_ask_id);
   if (i < 0 || notices().rev((uint8_t)i) != s_ask_rev || millis() - s_ask_opened > kSheetMaxMs) sheet_close();

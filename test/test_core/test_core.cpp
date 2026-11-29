@@ -305,6 +305,18 @@ void test_catalog_neighbors() {
   TEST_ASSERT_EQUAL(0, n);
 }
 
+void test_format_remaining() {
+  char b[12];
+  struct { uint32_t s; const char *want; } cases[] = {
+      {0, "0m"},       {1, "1m"},         {59, "1m"},     {60, "1m"},          {3599, "59m"},
+      {3600, "1h"},    {7199, "1h"},      {86399, "23h"}, {86400, "1d"},       {3 * 86400 + 1, "3d"},
+  };
+  for (auto &c : cases) {
+    format_remaining(c.s, "%ud", "%uh", "%um", b, sizeof(b));
+    TEST_ASSERT_EQUAL_STRING(c.want, b);
+  }
+}
+
 void test_format_tenths() {
   char buf[12];
   format_tenths(7, ",", buf, sizeof(buf));
@@ -883,6 +895,7 @@ int main() {
   RUN_TEST(test_catalog_index_at_or_after);
   RUN_TEST(test_catalog_neighbors);
   RUN_TEST(test_format_tenths);
+  RUN_TEST(test_format_remaining);
   RUN_TEST(test_search_fold);
   RUN_TEST(test_search_matches);
   RUN_TEST(test_catalog_text_and_pick_type);

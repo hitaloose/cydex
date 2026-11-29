@@ -1,7 +1,10 @@
 #include "Status.h"
 
+#include <cstdio>
 #include <cstring>
 
+#include "i18n/i18n.h"
+#include "logic/Format.h"
 #include "logic/TextFit.h"
 
 namespace {
@@ -24,6 +27,7 @@ const char *status_error_field(StatusError e) {
     case StatusError::TextColor: return "text_color";
     case StatusError::Bar: return "bar";
     case StatusError::Ttl: return "ttl";
+    case StatusError::Until: return "until";
     case StatusError::Full: return "full";
     default: return "";
   }
@@ -44,6 +48,9 @@ StatusError status_from_fields(const NoticeFields &f, const char *id, StatusItem
   out->bar = f.has_bar ? (int8_t)f.bar : -1;
   if (f.ttl_bad || (f.has_ttl && (f.ttl < 0 || (uint32_t)f.ttl > STATUS_MAX_TTL_S))) return StatusError::Ttl;
   out->ttl_s = f.has_ttl ? (uint32_t)f.ttl : 0;
+  if (f.until_bad || (f.has_until && (f.until < 0 || (uint32_t)f.until > STATUS_MAX_UNTIL_S)))
+    return StatusError::Until;
+  out->until_s = f.has_until ? (uint32_t)f.until : 0;
 
   text_fit(f.text, out->text, sizeof(out->text));
   if (!out->text[0]) return StatusError::Text;
@@ -65,8 +72,11 @@ StatusError StatusBoard::put(const StatusItem &it, uint32_t now_ms) {
     return StatusError::None;
   }
   if (count_ == STATUS_BOARD_CAP) return StatusError::Full;
-  e_[count_].it = it;
-  e_[count_].set_ms = now_ms;
+  uint8_t at = 0;
+  while (at < count_ && strcmp(e_[at].it.id, it.id) < 0) at++;
+  for (uint8_t k = count_; k > at; k--) e_[k] = e_[k - 1];
+  e_[at].it = it;
+  e_[at].set_ms = now_ms;
   count_++;
   version_++;
   return StatusError::None;
@@ -103,4 +113,22 @@ uint8_t StatusBoard::expire(uint32_t now_ms) {
   }
   if (removed) version_++;
   return removed;
+}
+
+int32_t StatusBoard::left_s(uint8_t i, uint32_t now_ms) const {
+  uint32_t u = e_[i].it.until_s;
+  if (!u) return -1;
+  uint32_t gone = (now_ms - e_[i].set_ms) / 1000u;
+  return gone >= u ? 0 : (int32_t)(u - gone);
+}
+
+void status_label(const StatusItem &it, int32_t left_s, char *out, size_t size) {
+  if (left_s < 0) {
+    snprintf(out, size, "%s", it.text);
+    return;
+  }
+  char left[12];
+  format_remaining((uint32_t)left_s, tr(STR_REMAIN_D_FMT), tr(STR_REMAIN_H_FMT), tr(STR_REMAIN_M_FMT), left,
+                   sizeof(left));
+  snprintf(out, size, "%s %s", left, it.text);
 }

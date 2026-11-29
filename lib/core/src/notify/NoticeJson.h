@@ -28,11 +28,12 @@ struct NoticeFields {
   char actions[32];
   // Escalares. has_* = a chave veio; *_bad = veio com tipo/valor que não é o
   // esperado (vira 400).
-  bool has_timeout, has_sound, has_wake, has_bar, has_ttl;
-  bool timeout_bad, sound_bad, wake_bad, bar_bad, ttl_bad;
+  bool has_timeout, has_sound, has_wake, has_bar, has_ttl, has_until;
+  bool timeout_bad, sound_bad, wake_bad, bar_bad, ttl_bad, until_bad;
   int32_t timeout;  // segundos
   int32_t bar;      // 0-100 (indicador)
   int32_t ttl;      // segundos (indicador)
+  int32_t until;    // segundos até o fim da contagem (indicador)
   bool sound, wake;
 };
 
