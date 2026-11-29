@@ -239,6 +239,7 @@ const char *save_game_name(SaveGame g) {
     case SaveGame::Emerald: return "Emerald";
     case SaveGame::FireRedLeafGreen: return "FR/LG";
     case SaveGame::HeartGoldSoulSilver: return "HG/SS";
+    case SaveGame::DiamondPearl: return "D/P";
     default: return "?";
   }
 }
@@ -249,6 +250,7 @@ uint32_t save_game_color(SaveGame g) {
     case SaveGame::Emerald: return 0x6FCF6A;
     case SaveGame::FireRedLeafGreen: return 0xFF8A4C;
     case SaveGame::HeartGoldSoulSilver: return 0xE0B970;
+    case SaveGame::DiamondPearl: return 0x5AA8FF;
     default: return 0x93A0AD;
   }
 }

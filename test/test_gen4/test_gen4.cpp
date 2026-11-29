@@ -58,18 +58,21 @@ static void make_pk4(uint8_t *raw, bool party, uint32_t pid, uint16_t species, c
   gen4_pk4_encrypt(raw, party);
 }
 
-static void write_footer(std::vector<uint8_t> &d, size_t block, uint32_t size, uint32_t counter) {
+// Rodapé de 0x10 (HGSS) ou 0x14 (D/P/Pt, com o contador maior antes).
+static void write_footer(std::vector<uint8_t> &d, const Gen4Layout &Y, size_t block, uint32_t size,
+                         uint32_t counter, uint32_t major = 0) {
   uint8_t *f = d.data() + block + size - 16;
+  if (Y.footer_size == 0x14) put32(f - 4, major);
   put32(f, counter);
   put32(f + 4, size);
   put32(f + 8, GEN4_FOOTER_MAGIC);
   put16(f + 12, 0);
-  put16(f + 14, gen4_crc16(d.data() + block, size - 16));
+  put16(f + 14, gen4_crc16(d.data() + block, size - Y.footer_size));
 }
 
-// Save HGSS sintético: cópia 0 mais nova (contador 10), cópia 1 mais velha
+// Save sintético: cópia 0 mais nova (contador 10), cópia 1 mais velha
 // (contador 9) com outro nome, pra testar a escolha.
-static std::vector<uint8_t> hgss_save() {
+static std::vector<uint8_t> make_save(const Gen4Layout &L) {
   std::vector<uint8_t> d(GEN4_SAVE_SIZE, 0);
   for (int copy = 0; copy < 2; copy++) {
     uint8_t *g = d.data() + copy * GEN4_COPY_OFFSET;
@@ -79,7 +82,7 @@ static std::vector<uint8_t> hgss_save() {
     put32(g + L.money, 62040);
     g[L.gender] = 1;
     g[L.badges] = 0xFF;
-    g[L.badges2] = 0x03;
+    if (L.badges2) g[L.badges2] = 0x03;
     put16(g + L.played_hours, 41);
     g[L.played_minutes] = 21;
     g[L.played_seconds] = 27;
@@ -93,15 +96,16 @@ static std::vector<uint8_t> hgss_save() {
     caught[63] = 0xFF;  // lixo acima de 493 (aparece no save real)
     seen[63] = 0xFF;
 
-    uint8_t *s = g + L.storage_at;
+    uint8_t *s = g + L.storage_at + L.box_data;
     make_pk4(s + 2 * GEN4_PK4_STORED_SIZE, false, 0x00C0FFEE, 1, "BULBASAUR", 0);
     make_pk4(s + 17 * L.box_stride, false, 0x0000BEEF, 196, "EEVEE", 0);  // espécie do time
     make_pk4(s + 17 * L.box_stride + GEN4_PK4_STORED_SIZE, false, 0x00001234, 450, "HIPPO", 0);
-    gen4_text_encode("BOX 1", s + L.box_names, 20);
-    gen4_text_encode("FIM", s + L.box_names + 17 * L.box_name_stride, 20);
+    uint8_t *names = g + L.storage_at + L.box_names;
+    gen4_text_encode("BOX 1", names, 20);
+    gen4_text_encode("FIM", names + 17 * L.box_name_stride, 20);
 
-    write_footer(d, copy * GEN4_COPY_OFFSET, L.general_size, copy == 0 ? 10 : 9);
-    write_footer(d, copy * GEN4_COPY_OFFSET + L.storage_at, L.storage_size, copy == 0 ? 10 : 9);
+    write_footer(d, L, copy * GEN4_COPY_OFFSET, L.general_size, copy == 0 ? 10 : 9);
+    write_footer(d, L, copy * GEN4_COPY_OFFSET + L.storage_at, L.storage_size, copy == 0 ? 10 : 9);
 
     // Hall da Fama: 2 times.
     uint8_t *h = g + L.hof_at;
@@ -125,6 +129,8 @@ static std::vector<uint8_t> hgss_save() {
   }
   return d;
 }
+
+static std::vector<uint8_t> hgss_save() { return make_save(GEN4_LAYOUT_HGSS); }
 
 static SaveReader reader(std::vector<uint8_t> &d) { return SaveReader{d.size(), mem_read, &d, g_scratch}; }
 
@@ -293,12 +299,74 @@ void test_box_and_hof() {
   TEST_ASSERT_EQUAL_STRING("ARCEUS", party[1].nick);
 }
 
-// ---------- save real (opcional) ----------
-// CYDEX_TEST_SAVE_HGSS=<caminho do .sav> imprime o resumo pra conferir à mão.
+// ---------- Diamond/Pearl ----------
 
-void test_real_save() {
-  const char *path = getenv("CYDEX_TEST_SAVE_HGSS");
-  if (!path || !*path) TEST_IGNORE_MESSAGE("CYDEX_TEST_SAVE_HGSS não definido");
+void test_dp_summary_and_box() {
+  const Gen4Layout &P = GEN4_LAYOUT_DP;
+  auto d = make_save(P);
+  SaveReader r = reader(d);
+  SaveHandle h;
+  TEST_ASSERT_TRUE(save_open(r, &h));
+  SaveSummary s;
+  TEST_ASSERT_TRUE(h.format->summarize(h, s));
+  TEST_ASSERT_EQUAL((int)SaveGame::DiamondPearl, (int)s.game);
+  TEST_ASSERT_EQUAL_STRING("Hitalo", s.name);
+  TEST_ASSERT_EQUAL_HEX16(0x00FF, s.badges);
+  TEST_ASSERT_EQUAL_UINT8(8, s.badge_total);
+  TEST_ASSERT_EQUAL_UINT16(41, s.hours);
+  TEST_ASSERT_EQUAL_UINT16(3, s.caught);
+  TEST_ASSERT_EQUAL_UINT16(5, s.seen);
+  TEST_ASSERT_EQUAL_UINT8(2, s.party_count);
+  TEST_ASSERT_EQUAL_UINT16(3, s.box_count);
+  TEST_ASSERT_EQUAL_UINT8(18, s.where_of(450));
+  TEST_ASSERT_EQUAL_UINT8(2, s.hof_count);
+
+  SaveMon box[SAVE_BOX_SLOTS];
+  char name[24];
+  TEST_ASSERT_TRUE(h.format->read_box(h, 0, box, name, sizeof(name)));
+  TEST_ASSERT_EQUAL_STRING("BOX 1", name);
+  TEST_ASSERT_EQUAL_UINT16(1, box[2].species);
+  TEST_ASSERT_TRUE(h.format->read_box(h, 17, box, name, sizeof(name)));
+  TEST_ASSERT_EQUAL_STRING("FIM", name);
+  TEST_ASSERT_EQUAL_UINT16(450, box[1].species);
+}
+
+// O contador maior decide antes do outro: a cópia 1 tem contador menor (9)
+// mas maior maior (3 contra 2).
+void test_dp_major_counter_wins() {
+  const Gen4Layout &P = GEN4_LAYOUT_DP;
+  auto d = make_save(P);
+  write_footer(d, P, 0, P.general_size, 10, 2);
+  write_footer(d, P, GEN4_COPY_OFFSET, P.general_size, 9, 3);
+  SaveReader r = reader(d);
+  SaveHandle h;
+  TEST_ASSERT_TRUE(save_open(r, &h));
+  SaveSummary s;
+  TEST_ASSERT_TRUE(h.format->summarize(h, s));
+  TEST_ASSERT_EQUAL_STRING("Velho", s.name);
+}
+
+// HGSS e D/P não se confundem: o tamanho do bloco geral no rodapé decide.
+void test_dp_not_hgss() {
+  auto d = make_save(GEN4_LAYOUT_DP);
+  SaveReader r = reader(d);
+  SaveHandle h;
+  TEST_ASSERT_TRUE(save_open(r, &h));
+  SaveSummary s;
+  TEST_ASSERT_TRUE(h.format->summarize(h, s));
+  TEST_ASSERT_NOT_EQUAL((int)SaveGame::HeartGoldSoulSilver, (int)s.game);
+}
+
+// ---------- save real (opcional) ----------
+// CYDEX_TEST_SAVE_HGSS / CYDEX_TEST_SAVE_DP=<caminho do .sav> imprime o
+// resumo pra conferir à mão.
+
+static void check_real_save(const char *env, SaveGame want) {
+  const char *path = getenv(env);
+  if (!path || !*path) {
+    printf("\n%s não definido\n", env);
+    return;
+  }
   FILE *f = fopen(path, "rb");
   TEST_ASSERT_NOT_NULL_MESSAGE(f, "não abriu o save");
   std::vector<uint8_t> d;
@@ -313,6 +381,7 @@ void test_real_save() {
   TEST_ASSERT_EQUAL_STRING("gen4", h.format->name);
   SaveSummary s;
   TEST_ASSERT_TRUE(h.format->summarize(h, s));
+  TEST_ASSERT_EQUAL((int)want, (int)s.game);
   printf("\n%s TID %u · %uh%02u · $%u · insígnias %u/%u (0x%04X) · dex %u/%u vistos %u\n", s.name, s.tid,
          s.hours, s.minutes, (unsigned)s.money, s.badge_count(), s.badge_total, s.badges, s.caught, s.dex_total,
          s.seen);
@@ -341,6 +410,13 @@ void test_real_save() {
   TEST_ASSERT_EQUAL_UINT8(pc, s.party_count);
 }
 
+void test_real_save() {
+  if (!getenv("CYDEX_TEST_SAVE_HGSS") && !getenv("CYDEX_TEST_SAVE_DP"))
+    TEST_IGNORE_MESSAGE("CYDEX_TEST_SAVE_HGSS / CYDEX_TEST_SAVE_DP não definidos");
+  check_real_save("CYDEX_TEST_SAVE_HGSS", SaveGame::HeartGoldSoulSilver);
+  check_real_save("CYDEX_TEST_SAVE_DP", SaveGame::DiamondPearl);
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_text_roundtrip);
@@ -353,6 +429,9 @@ int main(int, char **) {
   RUN_TEST(test_newer_copy_with_bad_crc_falls_back);
   RUN_TEST(test_merge_dex);
   RUN_TEST(test_box_and_hof);
+  RUN_TEST(test_dp_summary_and_box);
+  RUN_TEST(test_dp_major_counter_wins);
+  RUN_TEST(test_dp_not_hgss);
   RUN_TEST(test_real_save);
   return UNITY_END();
 }

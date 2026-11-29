@@ -2,8 +2,9 @@
 
 #include "saves/SaveFormat.h"
 
-// HeartGold/SoulSilver: dumps de 512 KB (.sav cru do melonDS/DeSmuME). Cobre
-// a dex nacional 1..493. D/P/Pt = outra entrada em Gen4Layout.
+// HeartGold/SoulSilver e Diamond/Pearl: dumps de 512 KB (.sav cru do
+// melonDS/DeSmuME). Cobre a dex nacional 1..493. Platinum = outra entrada em
+// Gen4Layout.
 extern const SaveFormat GEN4_SAVE_FORMAT;
 
 // CRC16-CCITT (polinômio 0x1021, começa em 0xFFFF), incremental: passar o

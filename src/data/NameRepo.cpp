@@ -41,7 +41,7 @@ bool move_info(uint16_t id, MoveInfo *out) {
 }
 
 bool item_name(SaveGame game, uint16_t id, char *out, size_t size) {
-  Table &t = game == SaveGame::HeartGoldSoulSilver ? s_items_g4 : s_items_g3;
+  Table &t = save_game_generation(game) == 4 ? s_items_g4 : s_items_g3;
   if (id == 0 || !open_table(t) || id > t.h.count || size == 0) return false;
   char name[NAME_TABLE_NAME_SIZE];
   if (!sd_read_at(name_table_offset(t.h, id), (uint8_t *)name, sizeof(name))) return false;

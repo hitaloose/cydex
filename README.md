@@ -57,7 +57,7 @@ Every save on the card gets its own page: trainer, play time, badges, money and 
 | 3 | Ruby, Sapphire | Game Boy Advance | ✅ | ✅ 14 boxes | ✅ | The save doesn't tell Ruby from Sapphire |
 | 3 | Emerald | Game Boy Advance | ✅ | ✅ 14 boxes | ✅ | |
 | 3 | FireRed, LeafGreen | Game Boy Advance | ✅ | ✅ 14 boxes | ✅ | The save doesn't tell FireRed from LeafGreen |
-| 4 | Diamond, Pearl | Nintendo DS | — | — | — | Next |
+| 4 | Diamond, Pearl | Nintendo DS | ✅ | ✅ 18 boxes | ✅ | The save doesn't tell Diamond from Pearl; Hall of Fame not yet checked on a real save |
 | 4 | Platinum | Nintendo DS | — | — | — | Next |
 | 4 | HeartGold, SoulSilver | Nintendo DS | ✅ | ✅ 18 boxes | ✅ | All 16 badges; the save doesn't tell HeartGold from SoulSilver |
 | 5 | Black, White | Nintendo DS | — | — | — | Not yet |

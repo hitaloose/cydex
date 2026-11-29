@@ -10,7 +10,7 @@
 
 namespace {
 
-const Gen4Layout *const kLayouts[] = {&GEN4_LAYOUT_HGSS};
+const Gen4Layout *const kLayouts[] = {&GEN4_LAYOUT_HGSS, &GEN4_LAYOUT_DP};
 constexpr uint8_t kLayoutCount = sizeof(kLayouts) / sizeof(kLayouts[0]);
 
 struct State {
@@ -32,24 +32,31 @@ bool rd(const SaveReader &r, size_t at, void *out, size_t len) {
 }
 
 struct Footer {
-  uint32_t counter, size, magic;
+  uint64_t counter;  // (contador maior << 32) | contador
+  uint32_t size, magic;
   uint16_t crc;
 };
 
-bool footer_at(const SaveReader &r, size_t block, uint32_t size, Footer *f) {
-  uint8_t b[16];
-  if (!rd(r, block + size - 16, b, 16)) return false;
-  f->counter = read_u32_le(b);
-  f->size = read_u32_le(b + 4);
-  f->magic = read_u32_le(b + 8);
-  f->crc = read_u16_le(b + 14);
+// Os últimos 16 B têm o mesmo formato nos dois rodapés; o de 0x14 traz o
+// contador maior antes.
+bool footer_at(const SaveReader &r, size_t block, uint32_t size, uint8_t footer_size, Footer *f) {
+  uint8_t b[0x14];
+  size_t extra = footer_size - 16;
+  if (footer_size < 16 || footer_size > sizeof(b) || size < footer_size) return false;
+  if (!rd(r, block + size - footer_size, b, footer_size)) return false;
+  const uint8_t *t = b + extra;
+  uint32_t major = extra >= 4 ? read_u32_le(b) : 0;
+  f->counter = ((uint64_t)major << 32) | read_u32_le(t);
+  f->size = read_u32_le(t + 4);
+  f->magic = read_u32_le(t + 8);
+  f->crc = read_u16_le(t + 14);
   return f->magic == GEN4_FOOTER_MAGIC && f->size == size;
 }
 
 // CRC do bloco lido aos pedaços no rascunho.
-bool crc_ok(const SaveReader &r, size_t block, uint32_t size, uint16_t want) {
+bool crc_ok(const SaveReader &r, size_t block, uint32_t size, uint8_t footer_size, uint16_t want) {
   uint16_t crc = 0xFFFF;
-  size_t left = size - 16;
+  size_t left = size - footer_size;
   size_t at = block;
   while (left > 0) {
     size_t n = left < SAVE_SCRATCH_SIZE ? left : SAVE_SCRATCH_SIZE;
@@ -63,16 +70,16 @@ bool crc_ok(const SaveReader &r, size_t block, uint32_t size, uint16_t want) {
 
 // Cópia mais nova com CRC válido do bloco em `off` (do começo da cópia).
 // Só a mais nova é validada primeiro; se falhar, a outra.
-bool pick_copy(const SaveReader &r, uint32_t off, uint32_t size, uint32_t *out) {
+bool pick_copy(const SaveReader &r, uint32_t off, uint32_t size, uint8_t footer_size, uint32_t *out) {
   Footer f[2];
   bool ok[2];
-  for (int c = 0; c < 2; c++) ok[c] = footer_at(r, c * GEN4_COPY_OFFSET + off, size, &f[c]);
+  for (int c = 0; c < 2; c++) ok[c] = footer_at(r, c * GEN4_COPY_OFFSET + off, size, footer_size, &f[c]);
   int first = (ok[0] && ok[1]) ? (f[1].counter > f[0].counter ? 1 : 0) : (ok[1] ? 1 : 0);
   for (int k = 0; k < 2; k++) {
     int c = k == 0 ? first : 1 - first;
     if (!ok[c]) continue;
     uint32_t base = (uint32_t)(c * GEN4_COPY_OFFSET + off);
-    if (crc_ok(r, base, size, f[c].crc)) {
+    if (crc_ok(r, base, size, footer_size, f[c].crc)) {
       *out = base;
       return true;
     }
@@ -101,8 +108,9 @@ int layout_of(const SaveReader &r) {
   if (r.size < GEN4_SAVE_SIZE || r.size >= 2 * GEN4_SAVE_SIZE) return -1;
   for (uint8_t i = 0; i < kLayoutCount; i++) {
     Footer f;
+    const Gen4Layout &L = *kLayouts[i];
     for (int c = 0; c < 2; c++)
-      if (footer_at(r, c * GEN4_COPY_OFFSET, kLayouts[i]->general_size, &f)) return i;
+      if (footer_at(r, c * GEN4_COPY_OFFSET, L.general_size, L.footer_size, &f)) return i;
   }
   return -1;
 }
@@ -116,8 +124,8 @@ bool open(SaveHandle &h) {
   const Gen4Layout &L = *kLayouts[li];
   State s{};
   s.layout = (uint8_t)li;
-  if (!pick_copy(h.reader, 0, L.general_size, &s.general)) return false;
-  if (!pick_copy(h.reader, L.storage_at, L.storage_size, &s.storage)) return false;
+  if (!pick_copy(h.reader, 0, L.general_size, L.footer_size, &s.general)) return false;
+  if (!pick_copy(h.reader, L.storage_at, L.storage_size, L.footer_size, &s.storage)) return false;
   s.hof = pick_hof(h.reader, L);
   memcpy(h.state, &s, sizeof(s));
   return true;
@@ -173,7 +181,7 @@ uint8_t read_party(const SaveHandle &h, SaveMon out[6]) {
 bool read_box_raw(const SaveHandle &h, uint8_t box) {
   const Gen4Layout &L = lay(h);
   if (box >= L.box_count) return false;
-  return rd(h.reader, st(h).storage + (size_t)box * L.box_stride, h.reader.scratch,
+  return rd(h.reader, st(h).storage + L.box_data + (size_t)box * L.box_stride, h.reader.scratch,
             GEN4_BOX_SLOTS * GEN4_PK4_STORED_SIZE);
 }
 
