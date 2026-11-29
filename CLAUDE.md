@@ -285,4 +285,5 @@ Pendências pequenas (vistas nos prints):
 - README: refazer o `saves.png` (mostra "1 saves", de antes do singular).
 - App (Saves): o `save_name::sanitize` já corta o nome nos 64 B do firmware (mantém a extensão), mas dois nomes que ficam iguais depois do corte se sobrescrevem sem aviso; avisar. Quem manda direto pela API (`curl`) recebe 400 com nome longo.
 - Upload: às vezes o 1º `PUT /saves` depois de um tempo parado leva RST em ~40 ms (curl 56) e a nova tentativa passa (visto com 32 KB e 512 KB; o app repete 3×). Investigar no `notice_server`.
+- Upload de vários MB (Z-A 3 MB, Scarlet 4,4 MB) não passa: o servidor corta em ~18 s (curl 55, Broken pipe; 3 de 3 tentativas) e depois o CYD some da rede por 1–2 min (sem resposta nem mDNS) e volta sozinho. Por enquanto esses saves vão direto pro cartão. Medir com `LOG_LEVEL=2` (heap, `upload_abort`, reconexão do `wifi_mgr`).
 - Gen9: TID de 6 dígitos (o jogo mostra `ID32 % 1000000`; o resumo guarda só o TID16), insígnias do Scarlet/Violet (flags de evento) e nomes dos itens novos do Z-A (megapedras etc. não estão na PokeAPI: saem "#n").
