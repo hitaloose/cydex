@@ -14,13 +14,17 @@ enum class SaveGame : uint8_t {
   FireRedLeafGreen = 3,  // nem FireRed de LeafGreen
   HeartGoldSoulSilver = 4,  // Gen4; nem HeartGold de SoulSilver
   DiamondPearl = 5,  // nem Diamond de Pearl
-  // Reservado: 6 = Platinum.
+  RedBlue = 6,       // Gen1; nem Red de Blue
+  Yellow = 7,
+  // Platinum = o próximo número livre.
 };
-constexpr SaveGame SAVE_GAME_LAST = SaveGame::DiamondPearl;
+constexpr SaveGame SAVE_GAME_LAST = SaveGame::Yellow;
 
-// Geração do jogo (3 ou 4; 0 = desconhecido). Decide a tabela de itens.
+// Geração do jogo (1, 3 ou 4; 0 = desconhecido). Decide a tabela de itens e
+// se há natureza.
 constexpr uint8_t save_game_generation(SaveGame g) {
   return g == SaveGame::HeartGoldSoulSilver || g == SaveGame::DiamondPearl ? 4
+         : g == SaveGame::RedBlue || g == SaveGame::Yellow                 ? 1
          : g == SaveGame::Unknown                                          ? 0
                                                                            : 3;
 }

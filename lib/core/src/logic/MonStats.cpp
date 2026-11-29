@@ -59,11 +59,18 @@ uint16_t mon_stat(uint8_t index, uint8_t base, uint8_t iv, uint8_t ev, uint8_t l
   return (uint16_t)v;
 }
 
+uint16_t mon_stat_gb(uint8_t index, uint8_t base, uint8_t dv, uint8_t stat_exp_term, uint8_t level) {
+  uint32_t core = ((base + dv) * 2u + stat_exp_term) * level / 100u;
+  return (uint16_t)(index == 0 ? core + level + 10 : core + 5);
+}
+
 void mon_fill_stats(SaveMon &m, const uint8_t base[6], GrowthRate rate) {
   if (m.level == 0) m.level = level_from_exp(rate, m.exp);
   if (m.level == 0) return;
+  bool gb = m.gen == 1 || m.gen == 2;
   for (uint8_t i = 0; i < SAVE_STAT_COUNT; i++) {
-    m.stats[i] = mon_stat(i, base[i], m.ivs[i], m.evs[i], m.level, m.nature);
+    m.stats[i] = gb ? mon_stat_gb(i, base[i], m.ivs[i], m.evs[i], m.level)
+                    : mon_stat(i, base[i], m.ivs[i], m.evs[i], m.level, m.nature);
   }
   if (m.species == 292) m.stats[0] = 1;
   m.hp = m.stats[0];

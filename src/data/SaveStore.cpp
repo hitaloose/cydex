@@ -156,11 +156,11 @@ uint8_t save_store_party(SaveMon out[6]) {
 bool save_store_box(uint8_t box, SaveMon out[SAVE_BOX_SLOTS], char *name, size_t name_size) {
   if (!ensure_open()) return false;
   if (!s_handle.format->read_box(s_handle, box, out, name, name_size)) return false;
-  // Nível e status pela espécie (species.bin). Abre outro arquivo: o save é
-  // reaberto na próxima leitura.
+  // Status (e nível, se o save não traz) pela espécie (species.bin). Abre
+  // outro arquivo: o save é reaberto na próxima leitura.
   for (uint8_t i = 0; i < SAVE_BOX_SLOTS; i++) {
     SaveMon &m = out[i];
-    if (!m.species || m.level) continue;
+    if (!m.species || m.stats[0]) continue;
     SpeciesRecord rec;
     if (species_repo_get(m.species, &rec)) mon_fill_stats(m, rec.stats, (GrowthRate)rec.growth);
   }
@@ -240,6 +240,8 @@ const char *save_game_name(SaveGame g) {
     case SaveGame::FireRedLeafGreen: return "FR/LG";
     case SaveGame::HeartGoldSoulSilver: return "HG/SS";
     case SaveGame::DiamondPearl: return "D/P";
+    case SaveGame::RedBlue: return "R/B";
+    case SaveGame::Yellow: return "Yellow";
     default: return "?";
   }
 }
@@ -251,6 +253,8 @@ uint32_t save_game_color(SaveGame g) {
     case SaveGame::FireRedLeafGreen: return 0xFF8A4C;
     case SaveGame::HeartGoldSoulSilver: return 0xE0B970;
     case SaveGame::DiamondPearl: return 0x5AA8FF;
+    case SaveGame::RedBlue: return 0xE8836B;
+    case SaveGame::Yellow: return 0xF5D547;
     default: return 0x93A0AD;
   }
 }

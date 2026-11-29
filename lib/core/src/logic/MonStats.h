@@ -31,7 +31,12 @@ void nature_effect(uint8_t nature, uint8_t *up, uint8_t *down);
 uint16_t mon_stat(uint8_t index, uint8_t base, uint8_t iv, uint8_t ev, uint8_t level,
                   uint8_t nature);
 
-// Completa nível e status de quem veio da caixa (level == 0). `base` na ordem
-// do species.bin. Com curva desconhecida, deixa tudo zerado. Shedinja (292)
-// tem sempre 1 de PS.
+// Status no Game Boy (Gen1/Gen2): DV 0..15 e a parte da stat exp (0..63).
+uint16_t mon_stat_gb(uint8_t index, uint8_t base, uint8_t dv, uint8_t stat_exp_term, uint8_t level);
+
+// Completa nível (se for 0, pela exp) e status de quem veio da caixa. `base`
+// na ordem do species.bin. Com curva desconhecida e sem nível, deixa tudo
+// zerado. Shedinja (292) tem sempre 1 de PS. Com `gen` 1 ou 2, a conta é a
+// do Game Boy; o species.bin traz as bases de hoje, então AtE e DfE saem do
+// AtE e do DfE atuais, não do Especial do Gen1 (aproximação).
 void mon_fill_stats(SaveMon &m, const uint8_t base[6], GrowthRate rate);

@@ -77,6 +77,9 @@ void nav_button(lv_obj_t *h, const lv_img_dsc_t *icon, uint8_t target) {
 
 void on_species(lv_event_t *) { open_species_from(s_mon.species, Screen::Member); }
 
+// Natureza só do Gen3 em diante.
+bool has_nature() { return s_mon.gen != 1 && s_mon.gen != 2; }
+
 // ---------- Info ----------
 
 void info_row(lv_obj_t *dl, uint8_t i, StrId label, const char *value, bool divider) {
@@ -161,11 +164,14 @@ void build_info(lv_obj_t *p) {
   lv_obj_t *dl = ui_box(p);
   lv_obj_set_pos(dl, kX, 80);
   lv_obj_set_size(dl, kW, 3 * 24);
+  // Gen1: sem natureza e sem item segurado; Gen2: sem natureza.
+  uint8_t gen = save_game_generation(s_head.game);
   char item[NAME_TABLE_NAME_SIZE];
-  if (!s_mon.item) strcpy(item, tr(STR_MEMBER_NONE));
+  if (gen == 1) strcpy(item, "—");
+  else if (!s_mon.item) strcpy(item, tr(STR_MEMBER_NONE));
   else if (!item_name(s_head.game, s_mon.item, item, sizeof(item))) snprintf(item, sizeof(item), "#%u", s_mon.item);
   snprintf(buf, sizeof(buf), tr(STR_MEMBER_OT_FMT), s_mon.ot, s_mon.tid);
-  info_row(dl, 0, STR_MEMBER_NATURE, nature_name(s_mon.nature), true);
+  info_row(dl, 0, STR_MEMBER_NATURE, has_nature() ? nature_name(s_mon.nature) : "—", true);
   info_row(dl, 1, STR_MEMBER_ITEM, item, true);
   info_row(dl, 2, STR_MEMBER_OT, buf, false);
 }
@@ -174,8 +180,8 @@ void build_info(lv_obj_t *p) {
 
 void build_stats(lv_obj_t *p) {
   constexpr lv_coord_t kPadX = 10;
-  uint8_t up, down;
-  nature_effect(s_mon.nature, &up, &down);
+  uint8_t up = 0, down = 0;
+  if (has_nature()) nature_effect(s_mon.nature, &up, &down);
   bool neutral = up == down;
 
   lv_obj_t *head = ui_box(p);
@@ -196,8 +202,10 @@ void build_stats(lv_obj_t *p) {
     ui_icon(head, &icon_down_12, kDown);
     ui_label(head, &font_12_600, kDown, tr(kStatLabels[down]));
   }
-  lv_obj_t *nat = ui_label(head, &font_12_500, theme::MUTED, nature_name(s_mon.nature));
-  lv_obj_set_style_pad_left(nat, 4, 0);
+  if (has_nature()) {
+    lv_obj_t *nat = ui_label(head, &font_12_500, theme::MUTED, nature_name(s_mon.nature));
+    lv_obj_set_style_pad_left(nat, 4, 0);
+  }
 
   constexpr lv_coord_t kTop = 32, kStep = 22, kLabelW = 34, kValueW = 58, kGap = 6;
   constexpr lv_coord_t kBarX = kPadX + kLabelW + kGap + kValueW + kGap, kBarW = 320 - kPadX - kBarX;
