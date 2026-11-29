@@ -21,7 +21,8 @@
 // 2: o saves.cache passou a ser gravado junto (o 1 não tinha).
 // 3: Diamond/Pearl (o 2 deixava esses saves como não reconhecidos).
 // 4: Red/Blue/Yellow.
-constexpr uint16_t STATUS_CACHE_VERSION = 4;
+// 5: Gold/Silver/Crystal.
+constexpr uint16_t STATUS_CACHE_VERSION = 5;
 constexpr size_t STATUS_CACHE_SIZE = 12 + 2 * DEX_BITS_BYTES;
 
 // Acumula a assinatura arquivo a arquivo. Não depende da ordem em que o SD

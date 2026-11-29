@@ -462,7 +462,7 @@ void test_summary_roundtrip() {
   TEST_ASSERT_EQUAL_UINT32(s.first_hof, head.first_hof);
   TEST_ASSERT_EQUAL_UINT16(3, head.box_count);
   TEST_ASSERT_EQUAL_UINT8(s.badges, head.badges);
-  buf[0] = 9;  // jogo inválido
+  buf[0] = (uint8_t)SAVE_GAME_LAST + 1;  // jogo inválido
   TEST_ASSERT_FALSE(save_summary_decode(buf, &back));
   TEST_ASSERT_FALSE(save_head_decode(buf, &head));
 }

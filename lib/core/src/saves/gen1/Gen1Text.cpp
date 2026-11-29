@@ -12,8 +12,12 @@ const char *const kAccented[] = {
 
 // Um código em texto; nullptr = sem caractere (termina). `buf` guarda as
 // letras e números de um byte.
-const char *glyph(uint8_t b, char buf[2]) {
+const char *const kLigatures[] = {"'d", "'l", "'m", "'r", "'s", "'t", "'v"};
+
+const char *glyph(uint8_t b, char buf[2], bool gen2) {
   buf[1] = 0;
+  if (gen2 && b >= 0xD0 && b <= 0xD6) return kLigatures[b - 0xD0];
+  if (gen2 && b == 0xE4) return "+";
   if (b >= 0x80 && b <= 0x99) return buf[0] = (char)('A' + b - 0x80), buf;
   if (b >= 0xA0 && b <= 0xB9) return buf[0] = (char)('a' + b - 0xA0), buf;
   if (b >= 0xF6) return buf[0] = (char)('0' + b - 0xF6), buf;
@@ -56,12 +60,12 @@ const char *glyph(uint8_t b, char buf[2]) {
 
 }  // namespace
 
-void gen1_text_decode(const uint8_t *data, size_t len, char *out, size_t out_size) {
+void gen1_text_decode(const uint8_t *data, size_t len, char *out, size_t out_size, bool gen2) {
   if (!out_size) return;
   size_t at = 0;
   char buf[2];
   for (size_t i = 0; i < len; i++) {
-    const char *g = glyph(data[i], buf);
+    const char *g = glyph(data[i], buf, gen2);
     if (!g) break;
     size_t n = strlen(g);
     if (at + n >= out_size) break;

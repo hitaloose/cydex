@@ -9,6 +9,7 @@ Saída (copiar o conteúdo de --out pra raiz de um cartão FAT32):
     cydex/sprites_48.bin         48x48 (Grade, Time, Hall da Fama)
     cydex/sprites_24.bin         24x24 (Caixas e lista do Hall da Fama)
     cydex/moves.bin              golpes 1..467 (nome, tipo, PP base)
+    cydex/items_g2.bin           nomes dos itens pelo índice do Gen2
     cydex/items_g3.bin           nomes dos itens pelo índice do Gen3
     cydex/items_g4.bin           nomes dos itens pelo índice do Gen4
     saves/                       pasta vazia pros .sav/.srm
@@ -87,7 +88,7 @@ TABLE_NAME_SIZE = 24
 MOVE_RECORD_SIZE = 28
 ITEM_RECORD_SIZE = 24
 MOVE_COUNT = 467  # Pound..Shadow Force: até o Gen4 (ids iguais aos da PokeAPI)
-ITEM_GENERATIONS = {"g3": "generation-iii", "g4": "generation-iv"}  # items_<g>.bin
+ITEM_GENERATIONS = {"g2": "generation-ii", "g3": "generation-iii", "g4": "generation-iv"}  # items_<g>.bin
 GROWTH_RATES = {"slow": 1, "medium": 2, "fast": 3, "medium-slow": 4, "slow-then-very-fast": 5,
                 "fast-then-very-slow": 6}
 SPRITE_FILE_VERSION = 1
@@ -394,7 +395,7 @@ def main() -> int:
             f.write(rec)
     assert moves[0][:5] == b"Pound" or NAMES_LANG != "en", moves[0]
 
-    print("baixando os itens (índices do Gen3 e do Gen4)...")
+    print("baixando os itens (índices do Gen2, do Gen3 e do Gen4)...")
     tables = item_names(args.workers)
     for key, items in tables.items():
         item_count = max(items) if items else 0
