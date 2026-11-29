@@ -279,3 +279,4 @@ Pendências pequenas (vistas nos prints):
 - Saves: os não reconhecidos vão pro fim da lista (hoje é a ordem do cartão).
 - Caixas: segurar ‹ › não repete (o canvas pede `HoldRepeat`).
 - README: refazer o `saves.png` (mostra "1 saves", de antes do singular).
+- App (Saves, `save_name.rs`): encurtar sozinho o nome que passa dos 64 B do firmware em vez de dar 400. Ex.: "Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced).srm" (85 B). Cortar no meio do nome e manter a extensão (`.sav`/`.srm`), sem partir um caractere UTF-8 e sem terminar em espaço ou ponto; se o nome encurtado já existir no cartão, avisar em vez de sobrescrever. Hoje é preciso renomear à mão.
