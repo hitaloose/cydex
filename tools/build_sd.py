@@ -8,10 +8,11 @@ Saída (copiar o conteúdo de --out pra raiz de um cartão FAT32):
     cydex/sprites_64.bin         64x64 (Evolução)
     cydex/sprites_48.bin         48x48 (Grade, Time, Hall da Fama)
     cydex/sprites_24.bin         24x24 (Caixas e lista do Hall da Fama)
-    cydex/moves.bin              golpes 1..467 (nome, tipo, PP base)
+    cydex/moves.bin              golpes 1..919 (nome, tipo, PP base)
     cydex/items_g2.bin           nomes dos itens pelo índice do Gen2
     cydex/items_g3.bin           nomes dos itens pelo índice do Gen3
     cydex/items_g4.bin           nomes dos itens pelo índice do Gen4
+    cydex/items_g9.bin           nomes dos itens pelo índice do Gen9 (Scarlet/Violet)
     saves/                       pasta vazia pros .sav/.srm
 
 Os layouts binários espelham lib/core/src/dex/SpeciesRecord.h,
@@ -87,8 +88,9 @@ NAME_TABLE_HEADER_SIZE = 16
 TABLE_NAME_SIZE = 24
 MOVE_RECORD_SIZE = 28
 ITEM_RECORD_SIZE = 24
-MOVE_COUNT = 467  # Pound..Shadow Force: até o Gen4 (ids iguais aos da PokeAPI)
-ITEM_GENERATIONS = {"g2": "generation-ii", "g3": "generation-iii", "g4": "generation-iv"}  # items_<g>.bin
+MOVE_COUNT = 919  # Pound..Malignant Chain: até o Gen9 (ids iguais aos da PokeAPI e dos saves)
+ITEM_GENERATIONS = {"g2": "generation-ii", "g3": "generation-iii", "g4": "generation-iv",
+                    "g9": "generation-ix"}  # items_<g>.bin
 GROWTH_RATES = {"slow": 1, "medium": 2, "fast": 3, "medium-slow": 4, "slow-then-very-fast": 5,
                 "fast-then-very-slow": 6}
 SPRITE_FILE_VERSION = 1
@@ -292,7 +294,14 @@ def encode_name_table_header(count: int, record_size: int) -> bytes:
 
 def load_move(n: int) -> bytes:
     move = fetch(f"{API}/move/{n}")
-    name = localized_name(move, TABLE_NAME_SIZE)
+    try:
+        name = localized_name(move, TABLE_NAME_SIZE)
+    except ValueError:
+        # Golpes Z do Gen7 ("Soul-Stealing 7-Star Strike") não cabem: corta com "…".
+        name = localized_name(move, 1000)
+        while len((name + "…").encode("utf-8")) > TABLE_NAME_SIZE - 1:
+            name = name[:-1]
+        name = name.rstrip() + "…"
     # Golpes de tipo "shadow"/"unknown" não existem nos jogos; caem em Normal.
     t = move["type"]["name"]
     type_id = TYPES.index(t) if t in TYPES else 0
@@ -395,7 +404,7 @@ def main() -> int:
             f.write(rec)
     assert moves[0][:5] == b"Pound" or NAMES_LANG != "en", moves[0]
 
-    print("baixando os itens (índices do Gen2, do Gen3 e do Gen4)...")
+    print("baixando os itens (índices do Gen2, Gen3, Gen4 e Gen9)...")
     tables = item_names(args.workers)
     for key, items in tables.items():
         item_count = max(items) if items else 0

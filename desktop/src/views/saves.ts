@@ -96,7 +96,13 @@ export function savesView(): SavesView {
     render(root) {
       const pick = el("button", { class: "btn primary" }, t("saves.pick"));
       pick.onclick = async () => {
-        const chosen = await open({ multiple: true, filters: [{ name: "Saves", extensions: ["sav", "srm", "SAV", "SRM"] }] });
+        const chosen = await open({
+          multiple: true,
+          filters: [
+            { name: "Saves", extensions: ["sav", "srm", "SAV", "SRM"] },
+            { name: t("saves.all_files"), extensions: ["*"] },
+          ],
+        });
         if (!chosen) return;
         await view.upload(Array.isArray(chosen) ? chosen : [chosen]);
       };

@@ -4,6 +4,7 @@
 #include "saves/gen2/Gen2Save.h"
 #include "saves/gen3/Gen3Dex.h"
 #include "saves/gen4/Gen4Save.h"
+#include "saves/gen9/Gen9Save.h"
 
 // O Gen2 vem antes do Gen1: os dois têm 32 KB, e o Gen2 confere mais (dois
 // marcadores e um checksum de 16 bits contra 1 byte no Gen1).
@@ -12,6 +13,7 @@ static const SaveFormat *const kFormats[] = {
     &GEN1_SAVE_FORMAT,
     &GEN3_SAVE_FORMAT,
     &GEN4_SAVE_FORMAT,
+    &GEN9_SAVE_FORMAT,
 };
 
 const char *save_merge_dex(const SaveReader &r, DexStatus &out) {

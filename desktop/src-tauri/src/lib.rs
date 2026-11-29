@@ -34,8 +34,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent, Wry};
 use tauri_plugin_autostart::MacosLauncher;
 
-/// Saves maiores que isso o firmware recusa (413).
-const MAX_SAVE: u64 = 1024 * 1024;
+/// Saves maiores que isso o firmware recusa (413). Scarlet/Violet tem ~4,4 MB.
+const MAX_SAVE: u64 = 8 * 1024 * 1024;
 /// Status (online, capturados) na bandeja.
 const POLL: Duration = Duration::from_secs(30);
 /// Argumento do início com o sistema: abre só na bandeja.
@@ -549,7 +549,7 @@ async fn upload_saves(app: AppHandle, paths: Vec<String>) -> CmdResult<UploadRep
         let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| p.clone());
         let _ = app.emit("upload-progress", (i, paths.len(), &file));
         let outcome = async {
-            let name = save_name::sanitize(&file).map_err(|_| ApiError::BadName)?;
+            let name = save_name::sanitize(&save_name::upload_file_name(&path)).map_err(|_| ApiError::BadName)?;
             let meta = std::fs::metadata(&path).map_err(|e| ApiError::Io(e.to_string()))?;
             if meta.len() > MAX_SAVE {
                 return Err(ApiError::TooLarge);

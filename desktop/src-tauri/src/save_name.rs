@@ -55,6 +55,27 @@ pub fn sanitize(file_name: &str) -> Result<String, NameError> {
     Ok(out)
 }
 
+/// Nome a mandar pro CYD a partir do caminho no computador. O save do Switch
+/// (Scarlet/Violet, Legends: Z-A) é um arquivo `main` sem extensão dentro de
+/// uma pasta com o nome do jogo ou da data (JKSV, Checkpoint): sem extensão,
+/// ganha ".sav", e o `main` vira o nome da pasta de cima.
+pub fn upload_file_name(path: &std::path::Path) -> String {
+    let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    if path.extension().is_some() {
+        return file;
+    }
+    let stem = if file.eq_ignore_ascii_case("main") {
+        path.parent()
+            .and_then(|p| p.file_name())
+            .map(|f| f.to_string_lossy().into_owned())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(file)
+    } else {
+        file
+    };
+    format!("{stem}.sav")
+}
+
 /// Percent-encoding pro caminho da URL (/saves/<nome>).
 pub fn url_encode(name: &str) -> String {
     let mut s = String::new();
@@ -91,6 +112,16 @@ fn fold(ch: char) -> char {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switch_saves_get_an_extension() {
+        use std::path::Path;
+        assert_eq!(upload_file_name(Path::new("/x/Pokemon Scarlet")), "Pokemon Scarlet.sav");
+        assert_eq!(upload_file_name(Path::new("/x/Legends ZA/main")), "Legends ZA.sav");
+        assert_eq!(upload_file_name(Path::new("/x/emerald.srm")), "emerald.srm");
+        assert_eq!(upload_file_name(Path::new("main")), "main.sav");
+        assert!(sanitize(&upload_file_name(Path::new("/x/Pokemon Scarlet"))).is_ok());
+    }
 
     #[test]
     fn valid_names() {

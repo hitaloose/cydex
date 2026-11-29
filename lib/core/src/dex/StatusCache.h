@@ -22,7 +22,8 @@
 // 3: Diamond/Pearl (o 2 deixava esses saves como não reconhecidos).
 // 4: Red/Blue/Yellow.
 // 5: Gold/Silver/Crystal.
-constexpr uint16_t STATUS_CACHE_VERSION = 5;
+// 6: Scarlet/Violet e Legends: Z-A.
+constexpr uint16_t STATUS_CACHE_VERSION = 6;
 constexpr size_t STATUS_CACHE_SIZE = 12 + 2 * DEX_BITS_BYTES;
 
 // Acumula a assinatura arquivo a arquivo. Não depende da ordem em que o SD

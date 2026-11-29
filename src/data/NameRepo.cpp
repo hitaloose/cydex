@@ -18,6 +18,7 @@ Table s_moves{MOVES_PATH, false, false, {}};
 Table s_items_g2{ITEMS_G2_PATH, false, false, {}};
 Table s_items_g3{ITEMS_G3_PATH, false, false, {}};
 Table s_items_g4{ITEMS_G4_PATH, false, false, {}};
+Table s_items_g9{ITEMS_G9_PATH, false, false, {}};
 
 // Abre (reaproveitando, se já for o arquivo aberto) e confere o cabeçalho uma vez.
 bool open_table(Table &t) {
@@ -43,7 +44,7 @@ bool move_info(uint16_t id, MoveInfo *out) {
 
 bool item_name(SaveGame game, uint16_t id, char *out, size_t size) {
   uint8_t gen = save_game_generation(game);
-  Table &t = gen == 4 ? s_items_g4 : gen == 2 ? s_items_g2 : s_items_g3;
+  Table &t = gen == 9 ? s_items_g9 : gen == 4 ? s_items_g4 : gen == 2 ? s_items_g2 : s_items_g3;
   if (id == 0 || !open_table(t) || id > t.h.count || size == 0) return false;
   char name[NAME_TABLE_NAME_SIZE];
   if (!sd_read_at(name_table_offset(t.h, id), (uint8_t *)name, sizeof(name))) return false;

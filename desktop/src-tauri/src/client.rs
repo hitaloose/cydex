@@ -319,7 +319,8 @@ impl Api {
             let req = self
                 .request(t, Method::PUT, &path)
                 .header("Content-Type", "application/octet-stream")
-                .timeout(Duration::from_secs(30))
+                // ~70 KB/s no pior caso medido: 30 s + 15 s por MB (4,4 MB do Scarlet ≈ 100 s).
+                .timeout(Duration::from_secs(30 + 15 * (data.len() as u64).div_ceil(1024 * 1024)))
                 .body(data.clone());
             match self.send(req).await {
                 Ok(_) => return Ok(()),

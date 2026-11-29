@@ -44,8 +44,9 @@ static const char kStatus[] = "/status";
 static const size_t kStatusLen = sizeof(kStatus) - 1;
 static const char kSaves[] = "/saves";
 static const size_t kSavesLen = sizeof(kSaves) - 1;
-// Gen3 tem 128 KB, Gen4 512 KB. Vai em fluxo pro SD: o limite não pesa na RAM.
-static const int32_t kMaxSave = 1024 * 1024;
+// Gen3 tem 128 KB, Gen4 512 KB, Legends: Z-A ~3 MB, Scarlet/Violet ~4,4 MB.
+// Vai em fluxo pro SD: o limite não pesa na RAM.
+static const int32_t kMaxSave = 8 * 1024 * 1024;
 // O upload grava aqui e só renomeia no fim: corpo incompleto não estraga o save.
 static const char kUploadTmp[] = SAVES_DIR "/.upload.tmp";
 // Saves listados no GET /saves (o mesmo limite do StatusStore).

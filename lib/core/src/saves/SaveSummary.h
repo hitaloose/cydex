@@ -18,24 +18,28 @@ enum class SaveGame : uint8_t {
   Yellow = 7,
   GoldSilver = 8,  // Gen2; nem Gold de Silver
   Crystal = 9,
+  Scarlet = 10,  // Gen9 (Switch); o save diz qual dos dois
+  Violet = 11,
+  LegendsZA = 12,
   // Platinum = o próximo número livre.
 };
-constexpr SaveGame SAVE_GAME_LAST = SaveGame::Crystal;
+constexpr SaveGame SAVE_GAME_LAST = SaveGame::LegendsZA;
 
-// Geração do jogo (1 a 4; 0 = desconhecido). Decide a tabela de itens e se
+// Geração do jogo (1 a 4 ou 9; 0 = desconhecido). Decide a tabela de itens e se
 // há natureza.
 constexpr uint8_t save_game_generation(SaveGame g) {
   return g == SaveGame::HeartGoldSoulSilver || g == SaveGame::DiamondPearl ? 4
          : g == SaveGame::RedBlue || g == SaveGame::Yellow                 ? 1
          : g == SaveGame::GoldSilver || g == SaveGame::Crystal             ? 2
+         : g >= SaveGame::Scarlet && g <= SaveGame::LegendsZA               ? 9
          : g == SaveGame::Unknown                                          ? 0
                                                                            : 3;
 }
 
 constexpr uint8_t SAVE_PARTY_MAX = 6;
 constexpr uint8_t SAVE_HOF_MAX = 50;
-// "Onde está": 1 byte por espécie até a dex do Gen4.
-constexpr uint16_t SAVE_WHERE_SPECIES = 493;
+// "Onde está": 1 byte por espécie, a dex nacional inteira (o Gen9 chega a 1025).
+constexpr uint16_t SAVE_WHERE_SPECIES = 1025;
 constexpr uint8_t SAVE_BADGES_MAX = 16;  // HGSS: Johto (bits 0..7) + Kanto (8..15)
 constexpr uint8_t SAVE_WHERE_NONE = 0;
 constexpr uint8_t SAVE_WHERE_PARTY = 0xFF;  // 1..14 = nº da caixa
@@ -100,7 +104,7 @@ constexpr size_t SAVE_HEAD_SIZE = 58;
 constexpr size_t SAVE_SUMMARY_PARTY_AT = 64;
 constexpr size_t SAVE_PARTY_BRIEF_SIZE = 28;
 
-constexpr size_t SAVE_SUMMARY_SIZE = 928;
+constexpr size_t SAVE_SUMMARY_SIZE = 1464;  // 432 + 1025 do "onde está", arredondado
 // Offsets no resumo codificado, pra ler só um pedaço com seek.
 constexpr size_t SAVE_SUMMARY_HOF_COUNT_AT = 45;
 constexpr size_t SAVE_SUMMARY_HOF_HASH_AT = 232;

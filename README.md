@@ -70,10 +70,10 @@ Every save on the card gets its own page: trainer, play time, badges, money and 
 | 8 | Sword, Shield | Nintendo Switch | — | — | — | Not yet |
 | 8 | Brilliant Diamond, Shining Pearl | Nintendo Switch | — | — | — | Not yet |
 | 8 | Legends: Arceus | Nintendo Switch | — | — | — | Not yet |
-| 9 | Scarlet, Violet | Nintendo Switch | — | — | — | Not yet |
-| 9 | Legends: Z-A | Nintendo Switch | — | — | — | Not yet |
+| 9 | Scarlet, Violet | Nintendo Switch | ✅ | ✅ 32 boxes | — | The game's `main` file; no Hall of Fame in the game; badges not shown yet |
+| 9 | Legends: Z-A | Nintendo Switch | ✅ | ✅ 32 boxes | — | The game's `main` file; no Hall of Fame or badges in the game |
 
-Put the raw cartridge save (`.sav` or `.srm`, as most emulators write it: 32 KB for Gen 1 and 2, 128 KB for Gen 3, 512 KB for Gen 4) in `/saves` on the card, or upload it from the desktop app. File names can have up to 64 bytes (most No-Intro names fit; Yellow's "Special Pikachu Edition (CGB+SGB Enhanced)" doesn't: shorten it). DeSmuME's `.dsv` isn't accepted yet: export a raw `.sav`.
+Put the raw cartridge save (`.sav` or `.srm`, as most emulators write it: 32 KB for Gen 1 and 2, 128 KB for Gen 3, 512 KB for Gen 4) in `/saves` on the card, or upload it from the desktop app. For Scarlet/Violet and Legends: Z-A, use the game's `main` file as exported by JKSV or Checkpoint (3–4.5 MB), renamed to `.sav` on the card; the desktop app takes it as is and names it after its folder. File names on the card can have up to 64 bytes; the desktop app shortens longer ones. DeSmuME's `.dsv` isn't accepted yet: export a raw `.sav`.
 
 The interface is deliberately calm: no scrolling, no animations, one redraw per tap, and a dark theme that suits the CYD's viewing angles. It ships in English and Portuguese.
 
