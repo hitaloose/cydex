@@ -1,8 +1,10 @@
 #include "CryLoader.h"
 
+#include "Settings.h"
 #include "SpriteLoader.h"
 #include "dex/CryFile.h"
 #include "hal/sd.h"
+#include "hal/speaker.h"
 #include "paths.h"
 #include "util/log.h"
 
@@ -51,3 +53,14 @@ bool cry_load(uint16_t n, uint8_t **out_buf, uint32_t *out_len, uint16_t *out_ra
 }
 
 void cry_free(const uint8_t *buf) { sprite_arena_return((void *)buf); }
+
+bool cry_play(uint16_t n) {
+  if (!n || !settings().volume || speaker_pcm_busy()) return false;
+  uint8_t *buf;
+  uint32_t len;
+  uint16_t rate;
+  if (!cry_load(n, &buf, &len, &rate)) return false;
+  if (speaker_play_pcm(buf, len, rate, cry_free)) return true;
+  cry_free(buf);
+  return false;
+}

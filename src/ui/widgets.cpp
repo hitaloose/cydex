@@ -87,6 +87,18 @@ void ui_on_click(lv_obj_t *obj, lv_event_cb_t cb, void *user) {
   lv_obj_add_event_cb(obj, cb, LV_EVENT_CLICKED, user);
 }
 
+void ui_on_tap(lv_obj_t *obj, lv_event_cb_t cb, void *user) {
+  lv_obj_add_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+  lv_obj_add_event_cb(obj, cb, LV_EVENT_SHORT_CLICKED, user);
+}
+
+void ui_on_long_press(lv_obj_t *obj, lv_event_cb_t cb, void *user) {
+  lv_obj_add_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+  lv_obj_add_event_cb(obj, cb, LV_EVENT_LONG_PRESSED, user);
+}
+
 lv_obj_t *ui_header(lv_obj_t *screen, const char *title, lv_event_cb_t on_back, void *back_user) {
   lv_obj_t *h = ui_box(screen);
   lv_obj_set_size(h, LV_PCT(100), theme::HEADER_H);

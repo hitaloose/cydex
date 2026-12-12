@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "data/CryLoader.h"
 #include "data/SaveStore.h"
 #include "data/Settings.h"
 #include "data/SpeciesRepo.h"
@@ -195,6 +196,9 @@ void build_header(uint16_t n, const SpeciesRecord *rec, SpeciesState state) {
   ui_label_clamp(nl, free_w - kMarkW - kMarkGap, 1);
 }
 
+void on_exit(lv_event_t *);
+void on_window_tap(lv_event_t *);
+
 // Janela 148x148: borda na cor do tipo 1 (desenhada por cima do sprite) e o
 // sprite 96 em 2x preso no canto, com a origem do corte em (ox, oy).
 void build_window(uint16_t n, const SpeciesRecord *rec, bool unseen) {
@@ -212,21 +216,25 @@ void build_window(uint16_t n, const SpeciesRecord *rec, bool unseen) {
   lv_obj_set_style_border_width(win, kWinBorder, 0);
   lv_obj_set_style_border_color(win, tint, 0);
   lv_obj_set_style_border_post(win, true, 0);
+  // Toque no sprite: cry (ou, com aviso aberto, fecha o de cima). Vale mesmo
+  // sem sprite carregado. O anel por cima não é clicável: o toque cai aqui.
+  ui_on_tap(win, on_window_tap);
+  ui_on_long_press(win, on_exit);
 
   if (!sprite_load(n, SpriteSize::S96, &s_sprite)) return;
   const uint16_t side = s_sprite.dsc.header.w;
   uint8_t x0 = 0, x1 = side - 1, y0 = 0, y1 = side - 1;
   showcase_opaque_box((const uint16_t *)s_sprite.dsc.data, side, kChromaKey, &x0, &x1, &y0, &y1);
-  uint8_t ox = showcase_crop_origin(x0, x1, side, SHOWCASE_CROP, false);
-  uint8_t oy = showcase_crop_origin(y0, y1, side, SHOWCASE_CROP, true);
+  // 2x se a parte opaca cabe em 72; senão reduz até caber nos 144.
+  ShowcaseFit fit = showcase_fit(x0, x1, y0, y1, side, kWinW - 2 * kWinBorder);
 
   lv_obj_t *img = lv_img_create(win);
   lv_img_set_src(img, &s_sprite.dsc);
   lv_img_set_antialias(img, false);
   lv_img_set_pivot(img, 0, 0);
-  lv_img_set_zoom(img, 512);
+  lv_img_set_zoom(img, fit.zoom);
   // Posição relativa ao miolo da janela (dentro da borda).
-  lv_obj_set_pos(img, -2 * ox, -2 * oy);
+  lv_obj_set_pos(img, fit.x, fit.y);
 }
 
 // Dois tipos: a janela fica com a borda inteira no tipo 1 e um anel por cima,
@@ -449,7 +457,53 @@ void next() {
 
 void on_tick(lv_timer_t *) { next(); }
 
-void on_exit(lv_event_t *) { nav_go(Screen::Menu); }
+// Toque longo em qualquer lugar (fundo, sprite, balão). Dispara com o dedo
+// ainda na tela: sem esperar soltar, o Menu montado embaixo dele recebia um
+// toque novo e o soltar virava clique num tile.
+void on_exit(lv_event_t *) {
+  if (lv_indev_t *indev = lv_indev_get_act()) lv_indev_wait_release(indev);
+  nav_go(Screen::Menu);
+}
+
+// Próxima espécie pelo toque: a nova fica o intervalo inteiro.
+void skip() {
+  next();
+  if (s_timer) lv_timer_reset(s_timer);
+}
+
+// Com aviso aberto, qualquer toque fecha o de cima (o mesmo do botão físico);
+// o usuário toca até limpar. O quadro muda de versão e o notice_center
+// redesenha os balões na próxima volta.
+bool dismiss_top() {
+  if (notices().size() == 0) return false;
+  notices().dismiss(0);
+  return true;
+}
+
+void on_screen_tap(lv_event_t *) {
+  if (s_count == 0) {
+    nav_go(Screen::Menu);  // lista vazia: "Toque pra voltar"
+    return;
+  }
+  if (!dismiss_top()) skip();
+}
+
+// O toque no sprite sai sem o clique (vai tocar o cry): decidido no
+// encostar, antes do LVGL saber o alvo, então repete as regras do
+// on_window_tap. Sem aviso, sem folha, com volume e sem cry tocando.
+bool click_mute(int16_t x, int16_t y) {
+  if (!s_win || s_sheet || !s_species || notices().size() || !settings().volume || speaker_pcm_busy())
+    return false;
+  lv_area_t a;
+  lv_obj_get_coords(s_win, &a);
+  return x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2;
+}
+
+void on_window_tap(lv_event_t *) {
+  if (dismiss_top()) return;
+  // Sem cry (SD sem cries.bin, sem memória): o clique que o encostar calou.
+  if (!showcase_play_cry() && settings().volume && !speaker_pcm_busy()) speaker_click();
+}
 
 // ---------- Folha de resposta (15c) ----------
 
@@ -609,7 +663,8 @@ void on_delete(lv_event_t *) {
   if (s_arm) lv_timer_del(s_arm);
   s_arm = nullptr;
   // Os objetos morrem com a tela.
-  s_sheet = s_catch = s_allow = s_wrap = s_chips = nullptr;
+  s_sheet = s_catch = s_allow = s_wrap = s_chips = s_win = nullptr;
+  power_set_click_mute(nullptr);
   s_armed = false;
   s_species = 0;
   // O cry usa vagas da área dos sprites: devolve antes da próxima tela (a
@@ -626,7 +681,9 @@ lv_obj_t *showcase_screen_create() {
   lv_obj_t *scr = ui_screen();
   s_scr = scr;
   lv_obj_add_event_cb(scr, on_delete, LV_EVENT_DELETE, nullptr);
-  ui_on_click(scr, on_exit);
+  ui_on_tap(scr, on_screen_tap);
+  ui_on_long_press(scr, on_exit);
+  power_set_click_mute(click_mute);
   power_use_normal_level();
 
   build_list();
@@ -658,6 +715,9 @@ lv_obj_t *showcase_screen_create() {
 // empilhados à direita da janela do sprite; só o 1º tem a ponta. Ficam fora do palco e do painel, então
 // sobrevivem às trocas de espécie.
 uint16_t showcase_current_species() { return s_species; }
+
+// Com um tocando, não reinicia nem empilha (cry_play).
+bool showcase_play_cry() { return cry_play(s_species); }
 
 lv_obj_t *showcase_show_notices(const Notice *items, const uint32_t *revs, uint8_t count,
                                 lv_event_cb_t on_tap) {
@@ -718,10 +778,11 @@ lv_obj_t *showcase_show_notices(const Notice *items, const uint32_t *revs, uint8
       lv_obj_add_flag(chev, LV_OBJ_FLAG_IGNORE_LAYOUT);
       lv_obj_align(chev, LV_ALIGN_RIGHT_MID, 0, 0);
       s_asks[i] = {n, revs[i]};
-      ui_on_click(b, on_ask_tap, (void *)(uintptr_t)i);
+      ui_on_tap(b, on_ask_tap, (void *)(uintptr_t)i);
     } else {
-      ui_on_click(b, on_tap, (void *)(uintptr_t)i);
+      ui_on_tap(b, on_tap, (void *)(uintptr_t)i);
     }
+    ui_on_long_press(b, on_exit);
 
     // Ponta só no 1º (o mais importante): é a criatura falando. Contorno na
     // cor do aviso, miolo surface por cima (cobre a borda).

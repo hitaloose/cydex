@@ -9,16 +9,21 @@
 // Tudo é liberado no LV_EVENT_DELETE.
 #include <cstdio>
 
+#include "data/CryLoader.h"
 #include "data/SaveStore.h"
+#include "data/Settings.h"
 #include "data/SpeciesRepo.h"
 #include "data/SpriteLoader.h"
 #include "data/StatusStore.h"
 #include "dex/Dex.h"
+#include "hal/speaker.h"
 #include "i18n/i18n.h"
 #include "logic/Format.h"
+#include "net/notice_server.h"
 #include "screens.h"
 #include "ui/catalog.h"
 #include "ui/icons/icons.h"
+#include "ui/power.h"
 #include "ui/saves_ui.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
@@ -39,6 +44,7 @@ bool s_unknown;
 bool s_have_rec;
 SpeciesRecord s_rec;
 Sprite s_sprite96;
+lv_obj_t *s_frame;  // moldura do 96: toque toca o cry
 Sprite s_evo_sprites[SPECIES_EVO_MAX];
 bool s_evo_loaded;
 
@@ -232,6 +238,23 @@ void where_row(lv_obj_t *dl, uint8_t i) {
   ui_on_click(row, on_where);
 }
 
+// Toque no sprite toca o cry, como na Vitrine. O clique sai no encostar
+// (touch.cpp), antes do LVGL achar o alvo: click_mute repete as regras do
+// on_sprite_tap pra calar só quando o cry vai tocar.
+bool click_mute(int16_t x, int16_t y) {
+  if (!s_frame || catalog_state().tab != DetailTab::Info || notices().size() || !settings().volume ||
+      speaker_pcm_busy())
+    return false;
+  lv_area_t a;
+  lv_obj_get_coords(s_frame, &a);
+  return x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2;
+}
+
+void on_sprite_tap(lv_event_t *) {
+  // Sem cry (SD sem cries.bin, sem memória depois da Evolução): o clique que o encostar calou.
+  if (!cry_play(s_n) && settings().volume && !speaker_pcm_busy()) speaker_click();
+}
+
 void build_info(lv_obj_t *p) {
   SpeciesState state = status_store_get().state(s_n);
 
@@ -242,6 +265,10 @@ void build_info(lv_obj_t *p) {
   lv_obj_set_style_radius(frame, 10, 0);
   lv_obj_set_style_bg_color(frame, c(s_unknown ? theme::SURFACE_DIM : theme::SURFACE), 0);
   lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+  if (!s_unknown) {
+    s_frame = frame;
+    ui_on_tap(frame, on_sprite_tap);
+  }
   lv_obj_t *img = lv_img_create(frame);
   if (!s_unknown && s_have_rec && sprite_load(s_n, SpriteSize::S96, &s_sprite96)) {
     lv_img_set_src(img, &s_sprite96.dsc);
@@ -306,7 +333,7 @@ void build_info(lv_obj_t *p) {
     species_repo_types(s_n, &t[0], &t[1]);
     for (SpeciesType ty : t) {
       if (ty != SpeciesType::None)
-        ui_chip(chips, species_type_name(ty), species_type_color(ty), theme::ON_ACCENT);
+        ui_chip(chips, species_type_abbr(ty), species_type_color(ty), theme::ON_ACCENT);
     }
   }
 
@@ -484,7 +511,13 @@ void build_evolution(lv_obj_t *p) {
   }
 }
 
-void on_delete(lv_event_t *) { free_sprites(); }
+void on_delete(lv_event_t *) {
+  power_set_click_mute(nullptr);
+  s_frame = nullptr;
+  // O cry usa vagas da área dos sprites: devolve antes da próxima tela.
+  speaker_stop();
+  free_sprites();
+}
 
 }  // namespace
 
@@ -498,6 +531,8 @@ lv_obj_t *detail_screen_create() {
 
   lv_obj_t *scr = ui_screen();
   lv_obj_add_event_cb(scr, on_delete, LV_EVENT_DELETE, nullptr);
+  s_frame = nullptr;
+  power_set_click_mute(click_mute);
 
   char title[8];
   snprintf(title, sizeof(title), "#%03u", s_n);

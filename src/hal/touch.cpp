@@ -128,7 +128,7 @@ static void read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
   int16_t x, y;
   bool pressed = touch_read(&x, &y);
   if (s_filter && !s_filter(pressed)) pressed = false;
-  if (pressed && !s_was_pressed && s_press_hook) s_press_hook();
+  if (pressed && !s_was_pressed && s_press_hook) s_press_hook(x, y);
   s_was_pressed = pressed;
   if (pressed) {
     data->state = LV_INDEV_STATE_PRESSED;

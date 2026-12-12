@@ -51,10 +51,22 @@ uint32_t showcase_cycle_minutes(uint16_t count, uint16_t interval_s);
 bool showcase_opaque_box(const uint16_t *px, uint16_t size, uint16_t key, uint8_t *x0,
                          uint8_t *x1, uint8_t *y0, uint8_t *y1);
 
-// Vitrine: o sprite 96 em 2x numa janela de 144 px mostra 72 px do original.
+// Vitrine: o sprite 96 em 2x numa janela de 144 px mostra 72 px do original
+// (quando a parte opaca cabe nisso; senão, showcase_fit reduz).
 constexpr uint8_t SHOWCASE_CROP = 72;
 // Início da janela de `win` px num eixo de `size` px cuja parte opaca vai de
 // `lo` a `hi`: centrada na parte opaca e presa em [0, size - win]. Parte opaca
 // maior que a janela com `anchor_end` (eixo vertical): o fim da janela fica no
 // `hi` (mantém os pés, corta o topo).
 uint8_t showcase_crop_origin(uint8_t lo, uint8_t hi, uint8_t size, uint8_t win, bool anchor_end);
+
+// Como pôr o sprite (pivô 0,0) numa janela quadrada de `win` px. A parte opaca
+// (x0..x1, y0..y1) que cabe em win/2 vai em 2x, cortada por
+// showcase_crop_origin (pés ancorados). Maior que isso, o zoom diminui até o
+// lado maior caber (vizinho mais próximo; 256 = 1x) e a parte opaca fica no
+// meio da janela. `x`/`y`: posição do sprite dentro da janela.
+struct ShowcaseFit {
+  uint16_t zoom;
+  int16_t x, y;
+};
+ShowcaseFit showcase_fit(uint8_t x0, uint8_t x1, uint8_t y0, uint8_t y1, uint8_t size, uint8_t win);

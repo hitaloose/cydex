@@ -20,7 +20,7 @@
 
 - **📖 The whole national catalog.** 1025 species across nine generations, in a list or a sprite grid. Filter by caught or missing, by up to two types, or search by name or number. Jump straight to a generation.
 - **💾 Your progress, from your real saves.** Drop your Gen 3 and Gen 4 saves on the SD card ([which games](#supported-saves)) and CYDex marks what you've seen and caught. Species you haven't met stay a mystery: `???`. Open a save to see your party, your boxes and every Hall of Fame team, and the entry of any species tells you where you keep it.
-- **🖼️ Showcase mode.** A trading card style display that rotates through your collection (or just your current team) every 30 seconds to 15 minutes. It shuffles without repeats, dims itself after sunset, and shifts a pixel or two each time so the screen doesn't burn in. With a speaker, a notification plays the cry of the species on screen.
+- **🖼️ Showcase mode.** A trading card style display that rotates through your collection (or just your current team) every 30 seconds to 15 minutes. It shuffles without repeats, dims itself after sunset, and shifts a pixel or two each time so the screen doesn't burn in. With a speaker, a notification plays the cry of the species on screen. Tap the sprite to hear its cry, tap anywhere else for the next one, and hold to go back to the menu.
 - **🔔 Notifications from anything on your network.** A tiny HTTP API lets any script, CI job or smart home hub put a message on the screen. Claude Code integration comes built in.
 - **🖥️ A desktop companion.** A tray app that sleeps and wakes the display along with your computer and uploads saves over Wi-Fi.
 
@@ -92,7 +92,7 @@ curl -4 http://cydex.local/notices \
   <img src="docs/img/showcase-notice.png" width="400" alt="Notifications on the showcase">
 </p>
 
-Notifications come with colors, icons, priorities and timeouts. Reusing an `id` updates the message in place, so one build or one chat keeps a single entry. Outside the showcase they appear as a banner; on the showcase they stack as speech bubbles next to the sprite.
+Notifications come with colors, icons, priorities and timeouts. Reusing an `id` updates the message in place, so one build or one chat keeps a single entry. Outside the showcase they appear as a banner; on the showcase they stack as speech bubbles next to the sprite, and each tap anywhere dismisses the top one.
 
 **Claude Code** hooks are included: the display tells you when Claude needs a permission, is waiting for you or has finished, and clears itself once you're back. Your prompts never leave your computer.
 

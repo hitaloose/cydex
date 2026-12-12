@@ -21,6 +21,10 @@ void power_settings_changed();
 // Aperto do botão físico, com as regras do toque. true = a tela estava apagada
 // e só acendeu (este aperto não faz mais nada).
 bool power_button_press();
+// Quem decide se um toque em (x, y) fica sem o clique (a Vitrine: o toque no
+// sprite toca o cry no lugar). nullptr = sempre clica.
+typedef bool (*PowerClickMute)(int16_t x, int16_t y);
+void power_set_click_mute(PowerClickMute f);
 // Acende a tela (se apagada) e zera o tempo sem toque. Avisos do Claude Code.
 void power_wake();
 // O computador dormiu (POST /sleep): apaga a tela, até na Vitrine, mas não

@@ -22,6 +22,11 @@ void ui_progress_set(lv_obj_t *bar, int32_t value, int32_t max);
 void ui_label_clamp(lv_obj_t *label, lv_coord_t w, uint8_t max_lines);
 // Torna `obj` clicável, chamando `cb` no clique (com `user` em event user_data).
 void ui_on_click(lv_obj_t *obj, lv_event_cb_t cb, void *user = nullptr);
+// Toque curto (SHORT_CLICKED): não dispara depois de um toque longo, que o
+// CLICKED do LVGL 8 dispara. Pra telas que também têm `ui_on_long_press`.
+void ui_on_tap(lv_obj_t *obj, lv_event_cb_t cb, void *user = nullptr);
+// Toque longo (LONG_PRESSED, ~400 ms, ainda com o dedo na tela).
+void ui_on_long_press(lv_obj_t *obj, lv_event_cb_t cb, void *user = nullptr);
 
 // Cabeçalho padrão (canvas): 32 px, voltar 40x32 + título 14/700.
 // Retorna o container (flex row); botões à direita entram com ui_header_button.

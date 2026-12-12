@@ -109,7 +109,7 @@ lv_obj_t *types_screen_create() {
     lv_obj_set_style_radius(dot, 4, 0);
     lv_obj_set_style_bg_color(dot, c(species_type_color(t)), 0);
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-    lv_obj_t *l = ui_label(b, &font_12_600, theme::TEXT, species_type_name(t));
+    lv_obj_t *l = ui_label(b, &font_12_600, theme::TEXT, species_type_abbr(t));
     lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_max_width(l, kCellW - 6 - 12, 0);
     ui_on_click(b, on_type, (void *)(uintptr_t)i);

@@ -103,6 +103,20 @@ uint8_t showcase_crop_origin(uint8_t lo, uint8_t hi, uint8_t size, uint8_t win, 
   return (uint8_t)o;
 }
 
+ShowcaseFit showcase_fit(uint8_t x0, uint8_t x1, uint8_t y0, uint8_t y1, uint8_t size, uint8_t win) {
+  const int span_x = x1 - x0 + 1, span_y = y1 - y0 + 1;
+  const int span = span_x > span_y ? span_x : span_y;
+  const uint8_t half = win / 2;
+  if (span <= half) {
+    return {512, (int16_t)(-2 * showcase_crop_origin(x0, x1, size, half, false)),
+            (int16_t)(-2 * showcase_crop_origin(y0, y1, size, half, true))};
+  }
+  const uint16_t zoom = (uint16_t)((uint32_t)win * 256 / span);
+  // Centro da parte opaca (em meio pixel do original) no centro da janela.
+  auto off = [&](int lo, int hi) { return (int16_t)(win / 2 - (int32_t)(lo + hi + 1) * zoom / 512); };
+  return {zoom, off(x0, x1), off(y0, y1)};
+}
+
 bool showcase_eligible(ShowcaseSource src, bool seen, bool caught) {
   switch (src) {
     case ShowcaseSource::Caught: return caught;

@@ -534,6 +534,27 @@ void test_showcase_crop() {
   TEST_ASSERT_EQUAL(0, showcase_crop_origin(0, 95, 48, 96, true));    // janela maior que o eixo
 }
 
+void test_showcase_fit() {
+  // Cabe em 72: 2x, mesma posição do corte de antes.
+  ShowcaseFit f = showcase_fit(30, 65, 20, 85, 96, 144);
+  TEST_ASSERT_EQUAL(512, f.zoom);
+  TEST_ASSERT_EQUAL(-2 * showcase_crop_origin(30, 65, 96, 72, false), f.x);
+  TEST_ASSERT_EQUAL(-2 * showcase_crop_origin(20, 85, 96, 72, true), f.y);
+  // 96 inteiros: 1,5x, ocupa a janela toda.
+  f = showcase_fit(0, 95, 0, 95, 96, 144);
+  TEST_ASSERT_EQUAL(384, f.zoom);
+  TEST_ASSERT_EQUAL(0, f.x);
+  TEST_ASSERT_EQUAL(0, f.y);
+  // 80 de altura, 40 de largura: o lado maior cabe nos 144, tudo no meio.
+  f = showcase_fit(28, 67, 10, 89, 96, 144);
+  TEST_ASSERT_EQUAL(460, f.zoom);
+  const int top = f.y + 10 * f.zoom / 256, bottom = f.y + 90 * f.zoom / 256;
+  TEST_ASSERT_TRUE(top >= 0 && bottom <= 144);
+  TEST_ASSERT_INT_WITHIN(1, 144 - bottom, top);  // centrado
+  const int left = f.x + 28 * f.zoom / 256, right = f.x + 68 * f.zoom / 256;
+  TEST_ASSERT_INT_WITHIN(1, 144 - right, left);
+}
+
 // ---------- NumberInput ----------
 
 void test_number_input() {
@@ -1020,6 +1041,7 @@ int main() {
   RUN_TEST(test_showcase_pick);
   RUN_TEST(test_showcase_shift_and_cycle);
   RUN_TEST(test_showcase_crop);
+  RUN_TEST(test_showcase_fit);
   RUN_TEST(test_showcase_eligible);
   RUN_TEST(test_row_pages_single);
   RUN_TEST(test_row_pages_paged);

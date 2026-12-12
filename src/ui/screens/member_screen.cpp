@@ -158,7 +158,7 @@ void build_info(lv_obj_t *p) {
   SpeciesType t[2];
   species_repo_types(s_mon.species, &t[0], &t[1]);
   for (SpeciesType ty : t) {
-    if (ty != SpeciesType::None) ui_chip(chips, species_type_name(ty), species_type_color(ty), theme::ON_ACCENT);
+    if (ty != SpeciesType::None) ui_chip(chips, species_type_abbr(ty), species_type_color(ty), theme::ON_ACCENT);
   }
 
   lv_obj_t *dl = ui_box(p);

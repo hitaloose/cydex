@@ -14,6 +14,7 @@ void touch_lvgl_init();
 // devolve se o LVGL deve ver o toque. Usado pra "o 1o toque só acende a tela".
 typedef bool (*TouchFilter)(bool pressed);
 void touch_set_filter(TouchFilter f);
-// Chamado a cada toque novo que chega ao LVGL (som ao tocar).
-typedef void (*TouchPressHook)();
+// Chamado a cada toque novo que chega ao LVGL (som ao tocar), com o ponto
+// já em coordenadas de tela.
+typedef void (*TouchPressHook)(int16_t x, int16_t y);
 void touch_set_press_hook(TouchPressHook h);

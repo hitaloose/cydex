@@ -187,7 +187,7 @@ lv_obj_t *set_link_row(lv_obj_t *scr, lv_coord_t y, lv_coord_t h, const lv_img_d
   ui_icon(row, icon, theme::ACCENT);
   ui_label(row, &font_14_600, theme::TEXT, tr(label));
   ui_header_spacer(row);
-  ui_label(row, &font_12_500, theme::MUTED, summary);
+  if (summary) ui_label(row, &font_12_500, theme::MUTED, summary);
   ui_icon(row, &icon_forward_18, theme::MUTED);
   ui_on_click(row, on_click);
   return row;

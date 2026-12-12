@@ -4,7 +4,6 @@
 
 #include <cstdio>
 
-#include "data/CryLoader.h"
 #include "data/Settings.h"
 #include "hal/speaker.h"
 #include "net/notice_server.h"
@@ -162,16 +161,7 @@ const lv_img_dsc_t *notice_icon_12(NoticeIcon icon) {
 // ou sem memória, o bipe. Com um cry tocando, deixa terminar (não empilha).
 static void play_arrival_sound() {
   if (speaker_pcm_busy()) return;
-  if (nav_current() == Screen::Showcase && settings().showcase_cry) {
-    uint8_t *buf;
-    uint32_t len;
-    uint16_t rate;
-    uint16_t n = showcase_current_species();
-    if (n && cry_load(n, &buf, &len, &rate)) {
-      if (speaker_play_pcm(buf, len, rate, cry_free)) return;
-      cry_free(buf);
-    }
-  }
+  if (nav_current() == Screen::Showcase && settings().showcase_cry && showcase_play_cry()) return;
   speaker_chime();
 }
 

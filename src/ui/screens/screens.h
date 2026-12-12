@@ -47,9 +47,12 @@ void settings_choice_open(const ChoiceSpec &spec);
 lv_obj_t *showcase_screen_create();
 // Espécie na tela da Vitrine (pro cry do aviso); 0 fora dela ou sem nenhuma.
 uint16_t showcase_current_species();
+// Toca o cry da espécie na tela da Vitrine (toque no sprite, aviso com som).
+// false sem espécie, sem cries.bin, sem memória ou com um cry já tocando.
+bool showcase_play_cry();
 // Balões dos avisos sobre a Vitrine (15b): até 3, na ordem dada (o mais
 // importante em cima). `on_tap` no toque de um balão, com o índice em
-// user_data (o resto da tela continua saindo pro Menu). Balão de aviso com
+// user_data (toque curto; o longo sai pro Menu, como no resto da tela). Balão de aviso com
 // `actions` não chama `on_tap`: abre a folha de resposta (15c), que responde
 // pelo id + revisão (`revs`, paralelo a `items`). Devolve o contêiner
 // (apagar = tirar os balões); nullptr se a Vitrine não estiver montada.

@@ -72,7 +72,7 @@ lv_obj_t *catalog_header(lv_obj_t *scr, lv_event_cb_t on_back) {
       lv_obj_set_style_radius(dot, 4, 0);
       lv_obj_set_style_bg_color(dot, c(species_type_color(t)), 0);
       lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-      ui_label(chip, &font_12_700, theme::TEXT, species_type_name(t));
+      ui_label(chip, &font_12_700, theme::TEXT, species_type_abbr(t));
     }
   }
   lv_obj_t *x = ui_box(chip);
