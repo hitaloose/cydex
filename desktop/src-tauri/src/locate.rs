@@ -12,8 +12,10 @@
 //!
 //! O IP achado fica guardado. Vale 10 min desde a última requisição que deu
 //! certo (`touch`); quando uma conexão falha, `forget` só marca como vencido.
-//! O último IP conhecido nunca some: os eventos de energia usam ele primeiro,
-//! mesmo vencido (`last_known`), e só procuram de novo se ele não responder.
+//! O último IP conhecido nunca some: toda requisição (energia e o resto) usa
+//! ele primeiro, mesmo vencido (`last_known`, `resolve_quick`), e só procura
+//! de novo se ele não conectar. A procura roda numa tarefa própria: quem
+//! pediu pode desistir (timeout) que ela termina e guarda o IP.
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -103,6 +105,13 @@ pub struct Known {
     pub fresh: bool,
 }
 
+/// Testes: finge que esse IP foi achado (e já não conectou).
+#[cfg(test)]
+pub fn seed_stale(host: &str, ip: Ipv4Addr) {
+    cache().lock().unwrap().insert(key(host), Entry::new(ip, "teste", Instant::now(), 0));
+    forget(host);
+}
+
 pub fn known(host: &str) -> Option<Known> {
     let now = Instant::now();
     cache().lock().unwrap().get(&key(host)).map(|e| Known {
@@ -116,6 +125,20 @@ pub fn known(host: &str) -> Option<Known> {
 
 pub async fn resolve(host: &str) -> io::Result<Ipv4Addr> {
     resolve_how(host).await.map(|(ip, _)| ip)
+}
+
+/// Pro resolvedor do reqwest: o último IP conhecido, mesmo vencido, sem
+/// procurar (procurar leva até ~20 s quando o mDNS do macOS engasga, e
+/// rodava dentro do connect_timeout da requisição). Quem confere se ele
+/// ainda vale é a conexão: se falhar, `client.rs` procura e repete.
+pub async fn resolve_quick(host: &str) -> io::Result<Ipv4Addr> {
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        return Ok(ip);
+    }
+    if let Some((ip, _)) = last_known(host) {
+        return Ok(ip);
+    }
+    resolve_fresh(host).await.map(|(ip, _)| ip)
 }
 
 /// Como `resolve`, dizendo de onde veio o IP: `ip` (o host já é um IP),
@@ -142,16 +165,38 @@ fn searching() -> &'static tokio::sync::Mutex<()> {
 }
 
 /// Procura de novo, sem olhar o que está guardado (a não ser que outra
-/// procura tenha terminado enquanto esta esperava a vez).
+/// procura tenha terminado enquanto esta esperava a vez). Roda numa tarefa
+/// própria: se quem chamou desistir, a procura termina e guarda o IP.
 pub async fn resolve_fresh(host: &str) -> io::Result<(Ipv4Addr, &'static str)> {
     if let Ok(ip) = host.parse::<Ipv4Addr>() {
         return Ok((ip, "ip"));
     }
+    let host = host.to_string();
+    tokio::spawn(async move { search(&host).await })
+        .await
+        .unwrap_or_else(|e| Err(io::Error::other(e)))
+}
+
+/// Procura que não achou nada: a próxima em menos que isso devolve erro na
+/// hora. Com o CYD fora, o status tenta a cada 5 s, e cada procura podia
+/// varrer a sub-rede inteira (759 endereços).
+const FAILED_PAUSE: Duration = Duration::from_secs(30);
+
+fn failed_at() -> &'static Mutex<HashMap<String, Instant>> {
+    static FAILED: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+    FAILED.get_or_init(Default::default)
+}
+
+async fn search(host: &str) -> io::Result<(Ipv4Addr, &'static str)> {
     let _one = searching().lock().await;
     if let Some((ip, true)) = last_known(host) {
         return Ok((ip, "cache"));
     }
     let k = key(host);
+    if failed_at().lock().unwrap().get(&k).is_some_and(|t| t.elapsed() < FAILED_PAUSE) {
+        log::debug!("{k}: procura falhou há pouco, sem procurar de novo");
+        return Err(io::Error::new(io::ErrorKind::NotFound, format!("{k} não encontrado")));
+    }
     let local = k.ends_with(".local");
     let h = k.clone();
     let started = Instant::now();
@@ -189,14 +234,25 @@ pub async fn resolve_fresh(host: &str) -> io::Result<(Ipv4Addr, &'static str)> {
     match found {
         Some((ip, how)) => {
             log::info!("{k} -> {ip} ({how}, {} ms)", started.elapsed().as_millis());
-            cache().lock().unwrap().insert(k, Entry::new(ip, how, Instant::now(), wall_ms()));
+            failed_at().lock().unwrap().remove(&k);
+            remember(k, ip, how);
             Ok((ip, how))
         }
         None => {
             log::warn!("{k}: não achei o CYDex ({} ms)", started.elapsed().as_millis());
+            failed_at().lock().unwrap().insert(k.clone(), Instant::now());
             Err(io::Error::new(io::ErrorKind::NotFound, format!("{k} não encontrado")))
         }
     }
+}
+
+/// Guarda o IP achado (procura que deu certo).
+fn remember(k: String, ip: Ipv4Addr, how: &'static str) {
+    let mut c = cache().lock().unwrap();
+    if let Some(old) = c.get(&k).filter(|e| e.ip != ip) {
+        log::info!("{k}: IP mudou {} -> {ip}", old.ip);
+    }
+    c.insert(k, Entry::new(ip, how, Instant::now(), wall_ms()));
 }
 
 fn by_mdns(host: &str) -> Option<Ipv4Addr> {
@@ -374,6 +430,35 @@ mod tests {
         touch(host);
         assert_eq!(last_known(host), Some((Ipv4Addr::new(10, 0, 0, 7), true)));
         assert!(known(host).unwrap().ok_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn quick_resolve_uses_stale_ip_without_searching() {
+        // Nome que nenhum caminho resolve: se procurasse, daria erro.
+        let host = "teste-quick.invalid";
+        cache().lock().unwrap().insert(key(host), Entry::new(Ipv4Addr::new(10, 0, 0, 9), "sistema", Instant::now(), 0));
+        forget(host);
+        assert_eq!(resolve_quick(host).await.unwrap(), Ipv4Addr::new(10, 0, 0, 9));
+        assert_eq!(resolve_quick("10.1.2.3").await.unwrap(), Ipv4Addr::new(10, 1, 2, 3));
+    }
+
+    #[tokio::test]
+    async fn search_survives_caller_giving_up() {
+        // O chamador desiste logo; a procura (que só falha, nome inválido)
+        // termina sozinha e solta o lock: a próxima não fica presa.
+        let host = "teste-cancel.invalid";
+        let _ = tokio::time::timeout(Duration::from_millis(1), resolve_fresh(host)).await;
+        let r = tokio::time::timeout(Duration::from_secs(30), resolve_fresh(host)).await;
+        assert!(matches!(r, Ok(Err(_))));
+    }
+
+    #[test]
+    fn remember_replaces_ip() {
+        let host = "teste-remember.local";
+        remember(key(host), Ipv4Addr::new(10, 0, 0, 1), "sistema");
+        forget(host);
+        remember(key(host), Ipv4Addr::new(10, 0, 0, 2), "varredura");
+        assert_eq!(last_known(host), Some((Ipv4Addr::new(10, 0, 0, 2), true)));
     }
 
     #[test]

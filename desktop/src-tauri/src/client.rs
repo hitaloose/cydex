@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
 
 /// Erros que a interface traduz (o texto vai como código, não como frase).
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -173,14 +174,15 @@ struct DexRaw {
     caught: String,
 }
 
-/// Resolve com `locate` (mDNS, sistema, varredura). Só IPv4: o CYD não tem IPv6.
+/// Último IP conhecido (`locate::resolve_quick`); só procura sem nenhum. Se
+/// ele não conectar, `Api::send` procura e repete. Só IPv4: o CYD não tem IPv6.
 struct Ipv4Resolver;
 
 impl reqwest::dns::Resolve for Ipv4Resolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let host = name.as_str().to_string();
         Box::pin(async move {
-            let ip = crate::locate::resolve(&host)
+            let ip = crate::locate::resolve_quick(&host)
                 .await
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?;
             Ok(Box::new(std::iter::once(SocketAddr::new(IpAddr::V4(ip), 80))) as reqwest::dns::Addrs)
@@ -195,8 +197,21 @@ pub struct PowerTry {
     pub result: std::result::Result<(), Reason>,
 }
 
+/// Resposta do CYD com a vez ainda presa: o corpo é lido antes de soltar.
+struct Reply {
+    resp: reqwest::Response,
+    _turn: OwnedMutexGuard<()>,
+}
+
 #[derive(Clone)]
 pub struct Api {
+    /// Uma requisição por vez: o servidor do CYD atende um cliente por vez
+    /// (e segura cada conexão até 2 s esperando o FIN). Com várias no ar, a
+    /// fila contava no timeout de cada uma e virava "offline". O prazo de
+    /// cada requisição só começa depois de pegar a vez.
+    turn: Arc<Mutex<()>>,
+    /// Avisado quando uma requisição não conecta: o status relê na hora.
+    lost: Arc<Notify>,
     http: reqwest::Client,
     /// Só pro /sleep e /wake, direto no IP: conectar no LAN é rápido, e um
     /// IP morto tem que falhar logo pra dar tempo de procurar de novo.
@@ -212,8 +227,10 @@ impl Api {
     pub fn new() -> Self {
         let http = reqwest::Client::builder()
             .dns_resolver(Arc::new(Ipv4Resolver))
-            // Inclui achar o IP: mDNS (~2 s) e, se falhar, a varredura (~2 s).
-            .connect_timeout(Duration::from_secs(8))
+            // Só conectar no IP já achado (a procura fica fora, em `send`).
+            // No LAN leva milissegundos, mas o CYD ocupado (reload, parse)
+            // levou 1,3 s pra aceitar; 5 s cobre isso e um SYN perdido.
+            .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(10))
             // Um cliente por vez no CYD: sem conexões paradas no pool.
             .pool_max_idle_per_host(0)
@@ -226,7 +243,12 @@ impl Api {
             .user_agent("cydex-desktop")
             .build()
             .expect("cliente HTTP");
-        Api { http, power_http }
+        Api { turn: Arc::new(Mutex::new(())), lost: Arc::new(Notify::new()), http, power_http }
+    }
+
+    /// Avisado quando uma requisição não conecta no CYD.
+    pub fn lost(&self) -> Arc<Notify> {
+        self.lost.clone()
     }
 
     fn request(&self, t: &Target, method: Method, path: &str) -> reqwest::RequestBuilder {
@@ -238,23 +260,47 @@ impl Api {
         }
     }
 
-    async fn send(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
-        let resp = req.send().await.map_err(|e| {
-            // A cadeia inteira: "error sending request" sozinho não diz se foi
-            // DNS, conexão recusada ou rede local bloqueada pelo macOS.
-            let mut msg = e.to_string();
-            let mut src = std::error::Error::source(&e);
-            while let Some(s) = src {
-                msg.push_str(" ← ");
-                msg.push_str(&s.to_string());
-                src = s.source();
-            }
-            log::warn!("{} {}: {msg}", e.url().map(|u| u.path()).unwrap_or("?"), if e.is_timeout() { "timeout" } else { "erro" });
-            if let Some(host) = e.url().and_then(|u| u.host_str()) {
+    async fn send(&self, host: &str, req: reqwest::RequestBuilder) -> Result<Reply> {
+        // Nenhum IP conhecido: procura antes, fora do prazo de conexão (a
+        // procura leva até ~20 s). Depois o resolvedor só devolve o guardado.
+        if host.parse::<Ipv4Addr>().is_err() && crate::locate::last_known(host).is_none() {
+            crate::locate::resolve_fresh(host).await.map_err(|_| ApiError::Offline)?;
+        }
+        let turn = self.turn.clone().lock_owned().await;
+        let retry = req.try_clone();
+        let resp = match req.send().await {
+            Ok(resp) => resp,
+            Err(e) => {
+                log_error(&e);
+                // O IP guardado não conectou: procura de novo (fora do prazo
+                // da requisição) e, se o IP mudou, repete uma vez. Sem IP
+                // guardado, quem falhou foi a procura do resolvedor: não
+                // adianta procurar de novo agora. Timeout de resposta ou RST
+                // não mexem no IP: o CYD estava lá, só ocupado.
+                if e.is_connect() {
+                    self.lost.notify_one();
+                }
+                let Some(retry) = retry else { return Err(ApiError::Offline) };
+                if !e.is_connect() || host.parse::<Ipv4Addr>().is_ok() {
+                    return Err(ApiError::Offline);
+                }
+                let Some((old, _)) = crate::locate::last_known(host) else { return Err(ApiError::Offline) };
                 crate::locate::forget(host);
+                match crate::locate::resolve_fresh(host).await {
+                    Ok((ip, how)) if ip != old => {
+                        log::info!("{host}: {old} não conectou, tentando {ip} ({how})");
+                        retry.send().await.map_err(|e| {
+                            log_error(&e);
+                            if e.is_connect() {
+                                crate::locate::forget(host);
+                            }
+                            ApiError::Offline
+                        })?
+                    }
+                    _ => return Err(ApiError::Offline),
+                }
             }
-            ApiError::Offline
-        })?;
+        };
         let status = resp.status();
         log::debug!("{} {}", resp.url().path(), status.as_u16());
         // O CYD respondeu: o IP guardado vale mais 10 min.
@@ -262,7 +308,7 @@ impl Api {
             crate::locate::touch(host);
         }
         if status.is_success() {
-            return Ok(resp);
+            return Ok(Reply { resp, _turn: turn });
         }
         Err(match status {
             StatusCode::UNAUTHORIZED => ApiError::Unauthorized,
@@ -287,14 +333,19 @@ impl Api {
         })
     }
 
-    async fn json<T: for<'de> Deserialize<'de>>(&self, req: reqwest::RequestBuilder) -> Result<T> {
-        self.send(req).await?.json::<T>().await.map_err(|_| ApiError::Offline)
+    async fn json<T: for<'de> Deserialize<'de>>(&self, host: &str, req: reqwest::RequestBuilder) -> Result<T> {
+        let Reply { resp, _turn } = self.send(host, req).await?;
+        let path = resp.url().path().to_string();
+        resp.json::<T>().await.map_err(|e| {
+            log::warn!("{path}: resposta incompleta: {e}");
+            ApiError::Offline
+        })
     }
 
     /// `GET /` (sem chave).
     pub async fn info(&self, t: &Target<'_>) -> Result<Info> {
         let req = self.http.get(format!("http://{}/", t.host)).timeout(Duration::from_secs(10));
-        let info: Info = self.json(req).await?;
+        let info: Info = self.json(t.host, req).await?;
         if info.name != "CYDex" {
             return Err(ApiError::Unsupported);
         }
@@ -303,18 +354,18 @@ impl Api {
 
     /// Confere a chave com uma rota que existe desde a api 1.
     pub async fn check_key(&self, t: &Target<'_>) -> Result<()> {
-        self.send(self.request(t, Method::GET, "/notices")).await.map(|_| ())
+        self.send(t.host, self.request(t, Method::GET, "/notices")).await.map(|_| ())
     }
 
     pub async fn dex(&self, t: &Target<'_>) -> Result<DexSummary> {
-        let raw: DexRaw = self.json(self.request(t, Method::GET, "/dex")).await?;
+        let raw: DexRaw = self.json(t.host, self.request(t, Method::GET, "/dex")).await?;
         dex::summarize(raw.count, &raw.seen, &raw.caught).ok_or(ApiError::Http(0))
     }
 
     pub async fn saves(&self, t: &Target<'_>) -> Result<Vec<SaveInfo>> {
         // Com saves grandes o CYD faz o parse de cada um pra dizer o formato.
         let req = self.request(t, Method::GET, "/saves").timeout(Duration::from_secs(20));
-        self.json(req).await
+        self.json(t.host, req).await
     }
 
     /// `PUT /saves/<nome>`. Idempotente: repete se a rede falhar no meio
@@ -332,7 +383,7 @@ impl Api {
                 // ~70 KB/s no pior caso medido: 30 s + 15 s por MB (4,4 MB do Scarlet ≈ 100 s).
                 .timeout(Duration::from_secs(30 + 15 * (data.len() as u64).div_ceil(1024 * 1024)))
                 .body(data.clone());
-            match self.send(req).await {
+            match self.send(t.host, req).await {
                 Ok(_) => return Ok(()),
                 Err(ApiError::Offline) => last = ApiError::Offline,
                 Err(e) => return Err(e),
@@ -343,20 +394,20 @@ impl Api {
 
     pub async fn delete_save(&self, t: &Target<'_>, name: &str) -> Result<()> {
         let path = format!("/saves/{}", save_name::url_encode(name));
-        self.send(self.request(t, Method::DELETE, &path)).await.map(|_| ())
+        self.send(t.host, self.request(t, Method::DELETE, &path)).await.map(|_| ())
     }
 
     pub async fn reload(&self, t: &Target<'_>) -> Result<ReloadResult> {
         let req = self.request(t, Method::POST, "/saves/reload").timeout(Duration::from_secs(30));
-        self.json(req).await
+        self.json(t.host, req).await
     }
 
     pub async fn notices(&self, t: &Target<'_>) -> Result<Vec<NoticeInfo>> {
-        self.json(self.request(t, Method::GET, "/notices")).await
+        self.json(t.host, self.request(t, Method::GET, "/notices")).await
     }
 
     pub async fn post_notice(&self, t: &Target<'_>, body: &Value) -> Result<String> {
-        let v: Value = self.json(self.request(t, Method::POST, "/notices").json(body)).await?;
+        let v: Value = self.json(t.host, self.request(t, Method::POST, "/notices").json(body)).await?;
         Ok(v.get("id").and_then(|x| x.as_str()).unwrap_or_default().to_string())
     }
 
@@ -366,36 +417,36 @@ impl Api {
             Some(id) => format!("/notices/{}", save_name::url_encode(id)),
             None => "/notices".into(),
         };
-        self.send(self.request(t, Method::DELETE, &path)).await.map(|_| ())
+        self.send(t.host, self.request(t, Method::DELETE, &path)).await.map(|_| ())
     }
 
     pub async fn indicators(&self, t: &Target<'_>) -> Result<Vec<IndicatorInfo>> {
-        self.json(self.request(t, Method::GET, "/status")).await
+        self.json(t.host, self.request(t, Method::GET, "/status")).await
     }
 
     pub async fn settings(&self, t: &Target<'_>) -> Result<CydSettings> {
-        self.json(self.request(t, Method::GET, "/settings")).await
+        self.json(t.host, self.request(t, Method::GET, "/settings")).await
     }
 
     /// `PUT /settings?<campo>=<valor>`: um campo por vez.
     pub async fn set_setting(&self, t: &Target<'_>, key: &str, value: &str) -> Result<()> {
         let path = setting_path(key, value).ok_or_else(|| ApiError::Rejected(key.to_string()))?;
-        self.send(self.request(t, Method::PUT, &path)).await.map(|_| ())
+        self.send(t.host, self.request(t, Method::PUT, &path)).await.map(|_| ())
     }
 
     pub async fn location(&self, t: &Target<'_>) -> Result<SunInfo> {
-        self.json(self.request(t, Method::GET, "/location")).await
+        self.json(t.host, self.request(t, Method::GET, "/location")).await
     }
 
     /// `PUT /location?lat=…&lon=…&tz=…` (sem corpo). 4 casas (~11 m) cabem na
     /// query de 47 B do firmware.
     pub async fn set_location(&self, t: &Target<'_>, lat: f64, lon: f64, tz_min: i32) -> Result<()> {
         let path = location_path(lat, lon, tz_min);
-        self.send(self.request(t, Method::PUT, &path)).await.map(|_| ())
+        self.send(t.host, self.request(t, Method::PUT, &path)).await.map(|_| ())
     }
 
     pub async fn clear_location(&self, t: &Target<'_>) -> Result<()> {
-        self.send(self.request(t, Method::DELETE, "/location")).await.map(|_| ())
+        self.send(t.host, self.request(t, Method::DELETE, "/location")).await.map(|_| ())
     }
 
     /// `POST /sleep` ou `/wake` (`route`), uma tentativa. Acha o IP por
@@ -440,6 +491,8 @@ impl Api {
     }
 
     async fn power_at(&self, ip: Ipv4Addr, t: &Target<'_>, route: &str, timeout: Duration) -> std::result::Result<(), Reason> {
+        // Na fila com o resto; quem chama (lib.rs) põe o teto na espera.
+        let _turn = self.turn.lock().await;
         let mut req = self.power_http.post(format!("http://{ip}{route}")).timeout(timeout);
         if !t.key.is_empty() {
             req = req.bearer_auth(t.key);
@@ -449,9 +502,33 @@ impl Api {
             Ok(resp) if resp.status() == StatusCode::UNAUTHORIZED => Err(Reason::Unauthorized),
             Ok(resp) => Err(Reason::Http(resp.status().as_u16())),
             // Com o connect_timeout curto, um IP morto também cai em is_connect.
-            Err(e) => Err(if e.is_connect() { Reason::Connect } else { Reason::Timeout }),
+            Err(e) if e.is_connect() => {
+                self.lost.notify_one();
+                Err(Reason::Connect)
+            }
+            Err(_) => Err(Reason::Timeout),
         }
     }
+}
+
+/// A cadeia inteira: "error sending request" sozinho não diz se foi DNS,
+/// conexão recusada, RST ou rede local bloqueada pelo macOS.
+fn log_error(e: &reqwest::Error) {
+    let mut msg = e.to_string();
+    let mut src = std::error::Error::source(e);
+    while let Some(s) = src {
+        msg.push_str(" ← ");
+        msg.push_str(&s.to_string());
+        src = s.source();
+    }
+    let kind = if e.is_connect() {
+        "conexão"
+    } else if e.is_timeout() {
+        "timeout"
+    } else {
+        "erro"
+    };
+    log::warn!("{} {kind}: {msg}", e.url().map(|u| u.path()).unwrap_or("?"));
 }
 
 /// Conectar no LAN leva milissegundos; mais que isso é IP morto.
@@ -571,5 +648,20 @@ mod live {
         api.close_notice(&t, Some(&id)).await.unwrap();
         assert!(!api.notices(&t).await.unwrap().iter().any(|n| n.id == id));
         assert!(api.power(&t, "/wake", Duration::from_secs(3)).await.result.is_ok(), "wake");
+    }
+
+    /// IP guardado que não conecta (DHCP trocou): a requisição procura de
+    /// novo e repete com o IP certo, em vez de dar offline.
+    #[tokio::test]
+    #[ignore]
+    async fn live_device_stale_ip() {
+        let cfg = crate::config::load(std::path::Path::new("/nonexistent"));
+        let t = Target { host: &cfg.host, key: &cfg.key };
+        // TEST-NET-1: nunca responde.
+        crate::locate::seed_stale(&cfg.host, Ipv4Addr::new(192, 0, 2, 1));
+        let start = std::time::Instant::now();
+        let info = Api::new().info(&t).await.expect("info com IP novo");
+        println!("info {info:?} em {:?}", start.elapsed());
+        assert_ne!(crate::locate::last_known(&cfg.host).unwrap().0, Ipv4Addr::new(192, 0, 2, 1));
     }
 }

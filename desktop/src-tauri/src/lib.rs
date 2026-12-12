@@ -13,6 +13,7 @@ mod discovery;
 mod dock;
 mod geocode;
 mod locate;
+mod online;
 mod power;
 mod power_log;
 mod save_name;
@@ -36,8 +37,6 @@ use tauri_plugin_autostart::MacosLauncher;
 
 /// Saves maiores que isso o firmware recusa (413). Scarlet/Violet tem ~4,4 MB.
 const MAX_SAVE: u64 = 8 * 1024 * 1024;
-/// Status (online, capturados) na bandeja.
-const POLL: Duration = Duration::from_secs(30);
 /// Argumento do início com o sistema: abre só na bandeja.
 const HIDDEN_ARG: &str = "--hidden";
 
@@ -76,6 +75,8 @@ struct AppState {
     /// dois POSTs juntos (tela apagou + vai dormir) brigavam. Fica preso só
     /// durante cada tentativa, não na espera entre elas.
     power_send: tokio::sync::Mutex<()>,
+    /// Quantas leituras de status seguidas falharam (offline só com 2).
+    online: Mutex<online::OnlineTracker>,
     tray: Mutex<Option<TrayItems>>,
 }
 
@@ -101,9 +102,21 @@ fn lang_of(cfg: &Config) -> String {
 
 // ---------- status ----------
 
-async fn fetch_status(api: &Api, cfg: &Config) -> Status {
+/// `retry`: com a tela em "Conectado", uma falha do `GET /` tenta de novo
+/// depois de 1 s (falha isolada é comum: CYD atendendo outro cliente, RST).
+async fn fetch_status(api: &Api, cfg: &Config, retry: bool) -> Status {
     let t = target(cfg);
-    let Ok(info) = api.info(&t).await else { return Status::default() };
+    let info = match api.info(&t).await {
+        Ok(info) => info,
+        Err(ApiError::Offline) if retry => {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            match api.info(&t).await {
+                Ok(info) => info,
+                Err(_) => return Status::default(),
+            }
+        }
+        Err(_) => return Status::default(),
+    };
     let mut st = Status { online: true, info: Some(info.clone()), ..Default::default() };
     if !cfg.is_paired() {
         return st;
@@ -148,7 +161,23 @@ async fn sync_location(api: &Api, cfg: &Config) -> Option<SunInfo> {
 async fn refresh(app: &AppHandle) -> Status {
     let state = app.state::<AppState>();
     let cfg = state.cfg();
-    let st = fetch_status(&state.api, &cfg).await;
+    let online = state.online.lock().unwrap().shown_online();
+    let st = fetch_status(&state.api, &cfg, online).await;
+    let step = state.online.lock().unwrap().step(st.online);
+    let st = match step {
+        online::Step::Online { back } => {
+            if back {
+                log::info!("status: conectado");
+            }
+            st
+        }
+        online::Step::Offline { changed } => {
+            if changed {
+                log::warn!("status: offline");
+            }
+            st
+        }
+    };
     *state.status.lock().unwrap() = st.clone();
     update_tray(app, &cfg, &st);
     let _ = app.emit("status", &st);
@@ -434,6 +463,14 @@ async fn run_power(app: &AppHandle, trigger: PowerEvent, sleep: bool, cfg: Confi
         }
     }
     emit_power(app);
+    // O CYD respondeu e a tela dizia offline: relê agora. (O contrário, não
+    // conectar com a tela em "Conectado", vem pelo `Api::lost`.)
+    if a.outcome == Outcome::Ok && !state.status.lock().unwrap().online {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            refresh(&app).await;
+        });
+    }
     a
 }
 
@@ -460,6 +497,7 @@ async fn save_config(app: AppHandle, cfg: Config) -> CmdResult<Config> {
         cfg.location = state.cfg().location;
         config::save(&state.cfg_path, &cfg).map_err(|e| ApiError::Io(e.to_string()))?;
         *state.cfg.lock().unwrap() = cfg.clone();
+        state.online.lock().unwrap().reset();
     }
     emit_power(&app);
     refresh(&app).await;
@@ -867,6 +905,7 @@ pub fn run() {
                 power_seq: AtomicU64::new(0),
                 power: Mutex::new(PowerLog::default()),
                 power_send: tokio::sync::Mutex::new(()),
+                online: Mutex::new(Default::default()),
                 tray: Mutex::new(None),
             });
 
@@ -880,9 +919,25 @@ pub fn run() {
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
+                let lost = handle.state::<AppState>().api.lost();
                 loop {
                     refresh(&handle).await;
-                    tokio::time::sleep(POLL).await;
+                    let state = handle.state::<AppState>();
+                    let wait = state.online.lock().unwrap().next_poll();
+                    let until = tokio::time::Instant::now() + wait;
+                    // Uma requisição qualquer (Testar, Avisos, Apagar…) não
+                    // conectou com a tela em "Conectado": relê já.
+                    loop {
+                        tokio::select! {
+                            _ = tokio::time::sleep_until(until) => break,
+                            _ = lost.notified() => {
+                                if state.online.lock().unwrap().shown_online() {
+                                    log::info!("status: uma requisição não conectou, relendo");
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 }
             });
 
