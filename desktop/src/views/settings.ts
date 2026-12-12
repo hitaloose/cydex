@@ -126,10 +126,12 @@ export function settingsView(getStatus: () => Status): View {
     draw();
   };
 
-  const slider = (label: string, key: "bright" | "bright_n", min: number) => {
-    const value = el("span", {}, `${cyd![key]}%`);
-    const input = el("input", { type: "range", min, max: 100, value: cyd![key], "aria-label": label });
-    input.oninput = () => (value.textContent = `${input.value}%`);
+  const slider = (label: string, key: "bright" | "bright_n" | "vol", min: number) => {
+    // 0 % de volume = mudo (o CYD não toca nada).
+    const text = (v: number) => (key === "vol" && v === 0 ? t("settings.muted") : `${v}%`);
+    const value = el("span", {}, text(cyd![key] ?? 0));
+    const input = el("input", { type: "range", min, max: 100, value: cyd![key] ?? 0, "aria-label": label });
+    input.oninput = () => (value.textContent = text(Number(input.value)));
     // Grava ao soltar, como os sliders do CYD.
     input.onchange = () => set(key, input.value);
     return el("div", { class: "slider" }, input, value);
@@ -158,7 +160,11 @@ export function settingsView(getStatus: () => Status): View {
           (v) => set("off_min", v),
         ),
       ),
-      settingRow(t("settings.sound"), null, toggle(c.sound, t("settings.sound"), (on) => set("sound", on))),
+      // api ≥ 9: volume; antes, só o liga/desliga.
+      c.vol == null
+        ? settingRow(t("settings.sound"), null, toggle(c.sound, t("settings.sound"), (on) => set("sound", on)))
+        : settingRow(t("settings.volume"), null, slider(t("settings.volume"), "vol", 0)),
+      ...(c.flip == null ? [] : [settingRow(t("settings.flip"), null, toggle(c.flip, t("settings.flip"), (on) => set("flip", on)))]),
     );
 
   const showcaseCards = (c: CydSettings, enabled: boolean, st: Status) => {
@@ -181,6 +187,9 @@ export function settingsView(getStatus: () => Status): View {
           segmented(t("settings.sc_order"), [[false, t("settings.sc_seq")], [true, t("settings.sc_random")]], c.sc_rand, (v) => set("sc_rand", v)),
         ),
         settingRow(t("settings.sc_src"), null, select(t("settings.sc_src"), sources, String(c.sc_src), (v) => set("sc_src", v))),
+        ...(c.sc_cry == null
+          ? []
+          : [settingRow(t("settings.sc_cry"), t("settings.sc_cry_hint"), toggle(c.sc_cry, t("settings.sc_cry"), (on) => set("sc_cry", on)))]),
       ),
       el(
         "section",
@@ -217,7 +226,7 @@ export function settingsView(getStatus: () => Status): View {
     }
     // Sem /settings, os controles aparecem desativados com os valores de fábrica (D06c).
     const c: CydSettings = cyd ?? {
-      bright: 70, bright_n: 30, off_min: 2, sound: true, grid: false, sc_int: 60, sc_rand: false, sc_src: 0, sc_boot: false, lang: "pt-BR",
+      bright: 70, bright_n: 30, off_min: 2, sound: true, vol: 50, grid: false, sc_int: 60, sc_rand: false, sc_src: 0, sc_boot: false, sc_cry: true, lang: "pt-BR",
       off_opts: [1, 2, 5, 10, 0], sc_int_opts: [30, 60, 120, 300, 900], langs: [{ code: "pt-BR", name: "Português (Brasil)" }],
     };
     const enabled = ok && cyd !== null;

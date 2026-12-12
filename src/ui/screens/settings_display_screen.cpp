@@ -1,11 +1,14 @@
 // 05a Ajustes › Tela e som (canvas: AjustesTela.dc.html).
 //   Brilho de dia e de noite (prévia enquanto arrasta; valem pra tudo, Vitrine
-//   também), Pôr do sol (só leitura; a localidade vem do app), Apagar tela, Som.
-//   5 linhas: uma página só.
+//   também), Pôr do sol (só leitura; a localidade vem do app), Apagar tela, Volume
+//   (0 = mudo; ao soltar toca o bipe no volume novo), Girar tela (180°). 6
+//   linhas: uma página só.
 #include <cstdio>
 #include <ctime>
 
 #include "data/Settings.h"
+#include "hal/display.h"
+#include "hal/speaker.h"
 #include "i18n/i18n.h"
 #include "logic/Showcase.h"
 #include "logic/Sun.h"
@@ -59,9 +62,23 @@ void on_off_step(lv_event_t *e) {
   settings_save();
 }
 
-void on_sound(lv_event_t *e) {
-  settings().sound = set_switch_get(lv_event_get_current_target(e));
+void on_volume(lv_event_t *e) {
+  uint8_t v = (uint8_t)lv_slider_get_value(lv_event_get_target(e));
+  settings().volume = v;
+  speaker_set_volume(v);
+}
+
+// Grava ao soltar e toca o bipe no volume novo (o clique do toque não sai
+// enquanto o dedo arrasta: é um só, no começo).
+void on_volume_release(lv_event_t *) {
   settings_save();
+  if (settings().volume) speaker_chime();
+}
+
+void on_flip(lv_event_t *e) {
+  settings().flip = set_switch_get(lv_event_get_current_target(e));
+  settings_save();
+  display_set_flipped(settings().flip);
 }
 
 void row_brightness(lv_obj_t *body, lv_coord_t y, lv_coord_t h, uint8_t) {
@@ -102,10 +119,16 @@ void row_off(lv_obj_t *body, lv_coord_t y, lv_coord_t h, uint8_t) {
   refresh_off();
 }
 
-void row_sound(lv_obj_t *body, lv_coord_t y, lv_coord_t h, uint8_t) {
+void row_volume(lv_obj_t *body, lv_coord_t y, lv_coord_t h, uint8_t) {
   lv_obj_t *row = set_row(body, y, h);
-  set_label(row, STR_SET_SOUND);
-  set_switch(row, settings().sound, on_sound);
+  set_label(row, STR_SET_VOLUME);
+  set_slider(row, 0, 100, settings().volume, on_volume, on_volume_release);
+}
+
+void row_flip(lv_obj_t *body, lv_coord_t y, lv_coord_t h, uint8_t) {
+  lv_obj_t *row = set_row(body, y, h);
+  set_label(row, STR_SET_FLIP);
+  set_switch(row, settings().flip, on_flip);
 }
 
 const SettingsRow kRows[] = {
@@ -113,7 +136,8 @@ const SettingsRow kRows[] = {
     {SETTINGS_ROW_H, row_night},
     {SETTINGS_ROW_H, row_sunset},
     {SETTINGS_ROW_H, row_off},
-    {SETTINGS_ROW_H, row_sound},
+    {SETTINGS_ROW_H, row_volume},
+    {SETTINGS_ROW_H, row_flip},
 };
 
 }  // namespace

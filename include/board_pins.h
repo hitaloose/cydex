@@ -40,6 +40,10 @@
 // Conector de alto-falante (P4 "SPEAK"), via amplificador onboard.
 #define PIN_SPEAKER 26
 
+// Botão físico (opcional) entre os fios TX e GND do conector P1, o da
+// alimentação. É o U0TXD, dividido com a serial do USB (hal/button.cpp).
+#define PIN_BUTTON 1
+
 #define BOARD_HAS_PSRAM 0
 
 // Paisagem (tft.setRotation(1)).

@@ -57,15 +57,25 @@ const char *apply(const char *key, const char *v, SettingsPatch *p) {
     if (!parse_uint(v, SHOWCASE_SOURCE_COUNT - 1, &n)) return "sc_src";
     p->has_sc_src = true;
     p->sc_src = (uint8_t)n;
+  } else if (!strcmp(key, "vol")) {
+    if (!parse_uint(v, 100, &n)) return "vol";
+    p->has_vol = true;
+    p->vol = (uint8_t)n;
   } else if (!strcmp(key, "sound")) {
     if (!parse_bool(v, &p->sound)) return "sound";
     p->has_sound = true;
+  } else if (!strcmp(key, "flip")) {
+    if (!parse_bool(v, &p->flip)) return "flip";
+    p->has_flip = true;
   } else if (!strcmp(key, "grid")) {
     if (!parse_bool(v, &p->grid)) return "grid";
     p->has_grid = true;
   } else if (!strcmp(key, "sc_rand")) {
     if (!parse_bool(v, &p->sc_rand)) return "sc_rand";
     p->has_sc_rand = true;
+  } else if (!strcmp(key, "sc_cry")) {
+    if (!parse_bool(v, &p->sc_cry)) return "sc_cry";
+    p->has_sc_cry = true;
   } else if (!strcmp(key, "sc_boot")) {
     if (!parse_bool(v, &p->sc_boot)) return "sc_boot";
     p->has_sc_boot = true;

@@ -34,6 +34,7 @@
 #include "data/SpriteLoader.h"
 #include "data/StatusStore.h"
 #include "dex/Dex.h"
+#include "hal/speaker.h"
 #include "i18n/i18n.h"
 #include "logic/Format.h"
 #include "logic/Showcase.h"
@@ -79,6 +80,7 @@ int32_t s_pos = -1;      // sobrevive entre sessões: a sequencial continua de o
 // Também sobrevivem entre sessões; reiniciar o aparelho começa outra rodada.
 uint8_t s_shown[DEX_BITS_BYTES];
 uint16_t s_last_n;
+uint16_t s_species;  // nº da espécie na tela (no "Meu time", a da vaga); 0 = nenhuma
 uint32_t s_shift_k;
 Sprite s_sprite;
 lv_obj_t *s_card;
@@ -409,6 +411,7 @@ void show(uint16_t n) {
       return;
     n = s_brief.species;
   }
+  s_species = n;
   // O cartão sai antes do sprite: o lv_img ainda aponta pro buffer.
   s_chips = nullptr;
   lv_obj_clean(s_card);
@@ -608,6 +611,10 @@ void on_delete(lv_event_t *) {
   // Os objetos morrem com a tela.
   s_sheet = s_catch = s_allow = s_wrap = s_chips = nullptr;
   s_armed = false;
+  s_species = 0;
+  // O cry usa vagas da área dos sprites: devolve antes da próxima tela (a
+  // Grade pede as 40).
+  speaker_stop();
   sprite_free(&s_sprite);
   power_use_normal_level();
   s_scr = nullptr;
@@ -650,6 +657,8 @@ lv_obj_t *showcase_screen_create() {
 // 15b: até 3 balões compactos (162x50, título + subtítulo, sem a mensagem)
 // empilhados à direita da janela do sprite; só o 1º tem a ponta. Ficam fora do palco e do painel, então
 // sobrevivem às trocas de espécie.
+uint16_t showcase_current_species() { return s_species; }
+
 lv_obj_t *showcase_show_notices(const Notice *items, const uint32_t *revs, uint8_t count,
                                 lv_event_cb_t on_tap) {
   if (!s_scr) return nullptr;

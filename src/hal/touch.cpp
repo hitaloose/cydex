@@ -22,10 +22,10 @@ static const int32_t CAL_Y_MAX = 3850;
 static const int32_t Z_THRESHOLD = 300;
 
 static const bool TOUCH_SWAP_XY = false;
-static const bool TOUCH_INVERT_X = false;
-static const bool TOUCH_INVERT_Y = false;
+static bool s_flipped = false;  // tela girada 180°
 
 static lv_indev_drv_t indev_drv;
+static lv_indev_t *s_indev = nullptr;
 
 static uint8_t spi_xfer(uint8_t out) {
   uint8_t in = 0;
@@ -95,8 +95,10 @@ bool touch_read(int16_t *x, int16_t *y) {
 
   int32_t xx = (rx - xmin) * BOARD_DISPLAY_WIDTH / (xmax - xmin);
   int32_t yy = (ry - ymin) * BOARD_DISPLAY_HEIGHT / (ymax - ymin);
-  if (TOUCH_INVERT_X) xx = (BOARD_DISPLAY_WIDTH - 1) - xx;
-  if (TOUCH_INVERT_Y) yy = (BOARD_DISPLAY_HEIGHT - 1) - yy;
+  if (s_flipped) {
+    xx = (BOARD_DISPLAY_WIDTH - 1) - xx;
+    yy = (BOARD_DISPLAY_HEIGHT - 1) - yy;
+  }
 
   *x = (int16_t)clamp(xx, 0, BOARD_DISPLAY_WIDTH - 1);
   *y = (int16_t)clamp(yy, 0, BOARD_DISPLAY_HEIGHT - 1);
@@ -137,9 +139,15 @@ static void read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
   }
 }
 
+void touch_set_flipped(bool flipped) {
+  s_flipped = flipped;
+  // Dedo na tela na hora do giro: o ponto pularia pro lado oposto.
+  if (s_indev) lv_indev_wait_release(s_indev);
+}
+
 void touch_lvgl_init() {
   lv_indev_drv_init(&indev_drv);
   indev_drv.type = LV_INDEV_TYPE_POINTER;
   indev_drv.read_cb = read_cb;
-  lv_indev_drv_register(&indev_drv);
+  s_indev = lv_indev_drv_register(&indev_drv);
 }

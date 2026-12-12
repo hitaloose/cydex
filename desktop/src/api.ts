@@ -134,11 +134,17 @@ export interface CydSettings {
   bright_n: number;
   off_min: number;
   sound: boolean;
+  /** Volume 0..100 (0 = mudo); ausente/null em firmware com api < 9 (só `sound`). */
+  vol?: number | null;
+  /** Tela girada 180°; ausente/null em firmware com api < 8. */
+  flip?: boolean | null;
   grid: boolean;
   sc_int: number;
   sc_rand: boolean;
   sc_src: number;
   sc_boot: boolean;
+  /** Aviso na Vitrine toca o cry; ausente/null em firmware com api < 10. */
+  sc_cry?: boolean | null;
   lang: string;
   off_opts: number[];
   sc_int_opts: number[];

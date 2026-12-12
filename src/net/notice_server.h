@@ -23,7 +23,7 @@
 //                           O app do computador (desktop/) manda quando ele dorme/acorda. 204.
 //   POST   /wake?ttl=<s>    api 5, 1–3600 s: rede de segurança (logic/WakeLease).
 //                           Sem renovar no prazo, entra no modo do /sleep. 400 "ttl".
-//   GET    /settings        api 6: {"bright","bright_n","off_min","sound","grid","sc_int",
+//   GET    /settings        api 6: {"bright","bright_n","off_min","sound","flip","grid","sc_int",
 //                           "sc_rand","sc_src","sc_boot","lang","off_opts","sc_int_opts","langs"}.
 //   PUT    /settings?<campo>=<valor>[&…]  muda os Ajustes (logic/SettingsPatch), 204;
 //                           400 {"error":"<campo>"|"query"}. A tela aberta remonta se mostra o que mudou.
@@ -36,7 +36,7 @@
 //   POST   /saves/reload    refaz o status dos saves (ignora o cache) e remonta a
 //                           tela. 200 {"saves","parsed","seen","caught"}.
 //   GET    /dex             {"count":1025,"seen":"<hex>","caught":"<hex>"} (bit = n-1).
-//   GET    /                {"name":"CYDex","version":"0.1","api":4,"rssi"} (teste com curl)
+//   GET    /                {"name":"CYDex","version":"0.1","api":10,"rssi"} (teste com curl)
 //   401 chave errada (sem ler o corpo), 404, 405, 503 sem cartão.
 //
 // Um cliente por vez, lido aos poucos a cada notice_server_tick() (no loop,

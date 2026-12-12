@@ -18,6 +18,9 @@ bool power_is_night();
 void power_location_changed();
 // Os brilhos dos Ajustes mudaram (PUT /settings): reaplica o da hora.
 void power_settings_changed();
+// Aperto do botão físico, com as regras do toque. true = a tela estava apagada
+// e só acendeu (este aperto não faz mais nada).
+bool power_button_press();
 // Acende a tela (se apagada) e zera o tempo sem toque. Avisos do Claude Code.
 void power_wake();
 // O computador dormiu (POST /sleep): apaga a tela, até na Vitrine, mas não

@@ -8,6 +8,10 @@ extern TFT_eSPI tft;
 // Liga o painel em paisagem (320x240) e limpa a tela.
 void display_init();
 
+// Gira a imagem e o toque 180° (Ajustes › Girar tela) e redesenha tudo.
+// Depois de display_lvgl_init() e touch_lvgl_init().
+void display_set_flipped(bool flipped);
+
 // Barras de cor + texto, sem LVGL: confere rotação e ordem de cores.
 void display_self_test();
 

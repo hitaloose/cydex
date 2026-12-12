@@ -1,8 +1,11 @@
 #include <Arduino.h>
 #include <lvgl.h>
 
+#include "data/CryLoader.h"
+#include "hal/speaker.h"
 #include "board_pins.h"
 #include "hal/backlight.h"
+#include "hal/button.h"
 #include "hal/display.h"
 #include "hal/sd.h"
 #include "data/Settings.h"
@@ -11,6 +14,7 @@
 #include "hal/touch.h"
 #include "net/wifi_mgr.h"
 #include "ui/nav.h"
+#include "ui/notice_button.h"
 #include "ui/notice_center.h"
 #include "ui/power.h"
 #include "util/early_alloc.h"
@@ -44,12 +48,26 @@ static void serial_cmd_tick() {
     unsigned y0 = 0, y1 = 0;
     if (strcmp(line, "shot") == 0) display_capture_to_serial(0, BOARD_DISPLAY_HEIGHT - 1);
     else if (sscanf(line, "shot %u %u", &y0, &y1) == 2) display_capture_to_serial(y0, y1);
+    // "vol <0..100>": volume só na RAM (sem gravar), pra testar o alto-falante.
+    else if (sscanf(line, "vol %u", &y0) == 1) {
+      speaker_set_volume((uint8_t)y0);
+      LOG_I(TAG, "volume %u%% (só até reiniciar)", y0);
+    }
+    // "cry <n>": toca o cry da espécie n (diagnóstico do alto-falante).
+    else if (sscanf(line, "cry %u", &y0) == 1) {
+      uint8_t *buf;
+      uint32_t n;
+      uint16_t rate;
+      if (!cry_load((uint16_t)y0, &buf, &n, &rate)) LOG_I(TAG, "cry %u: não carregou", y0);
+      else if (!speaker_play_pcm(buf, n, rate, cry_free)) cry_free(buf);
+    }
   }
 }
 
 void setup() {
   Serial.begin(115200);
   delay(100);
+  button_init();
 
   // RGB onboard é comum-anodo: HIGH apaga (senão acende sozinho no boot).
   pinMode(PIN_LED_RED, OUTPUT);
@@ -72,6 +90,7 @@ void setup() {
   touch_lvgl_init();
 
   settings_init();
+  display_set_flipped(settings().flip);
   power_init();  // brilho dos Ajustes, som ao tocar, apagar tela
   species_repo_reserve();
   sprite_reserve();  // 46 KB fixos dos sprites, antes de o Wi-Fi picar o heap
@@ -105,6 +124,7 @@ void loop() {
   }
 #endif
   wifi_tick();    // Wi-Fi + servidor de avisos (cydex.local/notices)
+  notice_button_tick();  // botão físico: fecha avisos
   notice_tick();  // avisos: faixa ou balão na Vitrine
   power_tick();
   serial_cmd_tick();

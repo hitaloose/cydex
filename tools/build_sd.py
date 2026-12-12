@@ -13,10 +13,12 @@ Saída (copiar o conteúdo de --out pra raiz de um cartão FAT32):
     cydex/items_g3.bin           nomes dos itens pelo índice do Gen3
     cydex/items_g4.bin           nomes dos itens pelo índice do Gen4
     cydex/items_g9.bin           nomes dos itens pelo índice do Gen9 (Scarlet/Violet)
+    cydex/cries.bin              cry de cada espécie (PCM 8 bits, Vitrine; precisa do ffmpeg)
     saves/                       pasta vazia pros .sav/.srm
 
 Os layouts binários espelham lib/core/src/dex/SpeciesRecord.h,
-lib/core/src/dex/SpriteFile.h e lib/core/src/dex/NameTable.h. Se um mudar, o
+lib/core/src/dex/SpriteFile.h, lib/core/src/dex/NameTable.h e
+lib/core/src/dex/CryFile.h. Se um mudar, o
 outro muda junto.
 
 Sprites ficam num arquivo por tamanho, com registros de tamanho fixo. Antes
@@ -42,7 +44,9 @@ import argparse
 import http.client
 import io
 import json
+import shutil
 import struct
+import subprocess
 import threading
 import sys
 import time
@@ -95,6 +99,17 @@ GROWTH_RATES = {"slow": 1, "medium": 2, "fast": 3, "medium-slow": 4, "slow-then-
                 "fast-then-very-slow": 6}
 SPRITE_FILE_VERSION = 1
 SPRITE_HEADER_SIZE = 16
+
+# ---- Cries (espelho de CryFile.h) ----
+CRY_FILE_VERSION = 1
+CRY_HEADER_SIZE = 16
+CRY_ENTRY_SIZE = 8
+CRY_RATE = 10000           # Hz; o DAC é de 8 bits e o alto-falante é pequeno
+CRY_MAX_LEN = 2 * CRY_RATE  # 2 s = 20000 B, cabem na área dos sprites ao lado do 96
+CRY_FADE = CRY_RATE * 80 // 1000  # fade quando corta
+CRY_PEAK = 124             # pico depois de normalizar (127 = escala cheia)
+CRY_FILTER = ("silenceremove=start_periods=1:start_threshold=-50dB,areverse,"
+              "silenceremove=start_periods=1:start_threshold=-50dB,areverse")
 
 
 def encode_sprite_header(count: int, size: int) -> bytes:
@@ -213,6 +228,8 @@ def load_species(n: int) -> dict:
     stats = {s["stat"]["name"]: s["base_stat"] for s in pokemon["stats"]}
     gen = ROMAN[species["generation"]["name"].split("-")[1]]
     sprite_url = pokemon["sprites"]["front_default"]
+    cries = pokemon.get("cries") or {}
+    cry_url = cries.get("legacy") or cries.get("latest")  # o chiptune antigo combina com o DAC
 
     return {
         "number": n,
@@ -226,7 +243,54 @@ def load_species(n: int) -> dict:
         "growth": GROWTH_RATES.get(species["growth_rate"]["name"], 0),
         "evo": main_evolution_line(chain, n),
         "sprite": fetch(sprite_url, binary=True) if sprite_url else None,
+        "cry_url": cry_url,
     }
+
+
+# ---------------------------------------------------------------- cries
+
+def encode_cry(ogg: bytes) -> bytes:
+    """OGG -> PCM mono u8 a CRY_RATE, sem silêncio nas pontas, normalizado e cortado."""
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-af", CRY_FILTER,
+         "-ac", "1", "-ar", str(CRY_RATE), "-f", "u8", "pipe:1"],
+        input=ogg, capture_output=True, check=True).stdout
+    samples = [b - 128 for b in raw]
+    if len(samples) > CRY_MAX_LEN:
+        samples = samples[:CRY_MAX_LEN]
+        for i in range(CRY_FADE):
+            k = len(samples) - CRY_FADE + i
+            samples[k] = samples[k] * (CRY_FADE - i) // CRY_FADE
+    peak = max((abs(v) for v in samples), default=0)
+    if peak == 0:
+        return b""
+    return bytes(max(0, min(255, 128 + round(v * CRY_PEAK / peak))) for v in samples)
+
+
+def load_cry(sp: dict) -> bytes:
+    if not sp["cry_url"]:
+        return b""
+    try:
+        return encode_cry(fetch(sp["cry_url"], binary=True))
+    except (subprocess.CalledProcessError, urllib.error.URLError) as exc:
+        print(f"  #{sp['number']}: sem cry ({exc})")
+        return b""
+
+
+def write_cries(path: Path, records: list[dict], workers: int) -> int:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        cries = list(pool.map(load_cry, records))
+    count = len(records)
+    offset = CRY_HEADER_SIZE + count * CRY_ENTRY_SIZE
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sHHHH4x", b"CYCR", CRY_FILE_VERSION, count, CRY_RATE, CRY_MAX_LEN))
+        for pcm in cries:
+            f.write(struct.pack("<II", offset if pcm else 0, len(pcm)))
+            offset += len(pcm)
+        for pcm in cries:
+            f.write(pcm)
+    assert path.stat().st_size == offset, (path.stat().st_size, offset)
+    return sum(1 for c in cries if c)
 
 
 # ---------------------------------------------------------------- binários
@@ -417,6 +481,14 @@ def main() -> int:
         assert tables["g3"].get(200) == "Leftovers", tables["g3"].get(200)
         assert tables["g4"].get(234) == "Leftovers", tables["g4"].get(234)
     print(f"ok: moves.bin ({MOVE_COUNT})")
+
+    if shutil.which("ffmpeg"):
+        print("convertendo os cries (ffmpeg)...")
+        n_cries = write_cries(root / "cries.bin", records, args.workers)
+        size = (root / "cries.bin").stat().st_size
+        print(f"ok: cries.bin ({n_cries} de {count}, {size // 1024} KB)")
+    else:
+        print("sem ffmpeg no PATH: cries.bin não gerado (a Vitrine toca o bipe)")
 
     size = (root / "species.bin").stat().st_size
     assert size == HEADER_SIZE + count * RECORD_SIZE, size

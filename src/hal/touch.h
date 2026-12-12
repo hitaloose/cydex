@@ -5,6 +5,8 @@
 void touch_init();
 // Lê o toque já em coordenadas de tela. false = sem toque.
 bool touch_read(int16_t *x, int16_t *y);
+// Inverte X e Y (tela girada 180°). Chamado por display_set_flipped().
+void touch_set_flipped(bool flipped);
 // Registra o touch como indev de ponteiro no LVGL.
 void touch_lvgl_init();
 

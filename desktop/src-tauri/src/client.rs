@@ -96,11 +96,20 @@ pub struct CydSettings {
     pub bright_n: u8,
     pub off_min: u16,
     pub sound: bool,
+    /// Volume 0..100 (api 9; None = firmware antigo, que só tem o `sound`).
+    #[serde(default)]
+    pub vol: Option<u8>,
+    /// Tela girada 180° (api 8; None = firmware antigo).
+    #[serde(default)]
+    pub flip: Option<bool>,
     pub grid: bool,
     pub sc_int: u16,
     pub sc_rand: bool,
     pub sc_src: u8,
     pub sc_boot: bool,
+    /// Aviso na Vitrine toca o cry (api 10; None = firmware antigo).
+    #[serde(default)]
+    pub sc_cry: Option<bool>,
     pub lang: String,
     pub off_opts: Vec<u16>,
     pub sc_int_opts: Vec<u16>,
@@ -114,8 +123,9 @@ pub struct CydLang {
 }
 
 /// Campos que o `PUT /settings` aceita.
-pub const SETTING_KEYS: [&str; 10] =
-    ["bright", "bright_n", "off_min", "sound", "grid", "sc_int", "sc_rand", "sc_src", "sc_boot", "lang"];
+pub const SETTING_KEYS: [&str; 13] = [
+    "bright", "bright_n", "off_min", "sound", "vol", "flip", "grid", "sc_int", "sc_rand", "sc_src", "sc_boot", "sc_cry", "lang",
+];
 
 /// `/settings?<campo>=<valor>`, ou None se o campo não existe ou o valor tem
 /// caractere fora de `[A-Za-z0-9-]` (o firmware não decodifica %XX aqui e a
@@ -473,6 +483,7 @@ mod tests {
         assert_eq!(setting_path("bright", "70").as_deref(), Some("/settings?bright=70"));
         assert_eq!(setting_path("lang", "pt-BR").as_deref(), Some("/settings?lang=pt-BR"));
         assert_eq!(setting_path("sound", "true").as_deref(), Some("/settings?sound=true"));
+        assert_eq!(setting_path("vol", "35").as_deref(), Some("/settings?vol=35"));
         assert_eq!(setting_path("bogus", "1"), None);
         assert_eq!(setting_path("bright", ""), None);
         assert_eq!(setting_path("bright", "1&grid=1"), None);
@@ -490,6 +501,13 @@ mod tests {
             r#"{"bright":70,"bright_n":30,"off_min":2,"sound":true,"grid":false,"sc_int":60,"sc_rand":false,"sc_src":0,"sc_boot":false,"lang":"pt-BR","off_opts":[1,2,5,10,0],"sc_int_opts":[30,60,120,300,900],"langs":[{"code":"pt-BR","name":"Português (Brasil)"},{"code":"en","name":"English"}]}"#,
         )
         .unwrap();
+        // Firmware antigo (api < 8) não manda o flip.
+        assert_eq!(s.flip, None);
+        assert_eq!(s.vol, None);
+        assert_eq!(s.sc_cry, None);
+        let mut v = serde_json::to_value(&s).unwrap();
+        v["flip"] = true.into();
+        assert_eq!(serde_json::from_value::<CydSettings>(v).unwrap().flip, Some(true));
         assert_eq!((s.bright, s.off_opts.len(), s.langs[1].code.as_str()), (70, 5, "en"));
     }
 

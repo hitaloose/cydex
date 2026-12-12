@@ -116,10 +116,23 @@ void row_source(lv_obj_t *body, lv_coord_t y, lv_coord_t h, uint8_t) {
                on_source, true);
 }
 
+// Aviso com som na Vitrine: cry da espécie na tela (ligado) ou o bipe.
+void on_cry(lv_event_t *e) {
+  settings().showcase_cry = set_switch_get(lv_event_get_current_target(e));
+  settings_save();
+}
+
+void row_cry(lv_obj_t *body, lv_coord_t y, lv_coord_t h, uint8_t) {
+  lv_obj_t *row = set_row(body, y, h);
+  set_label(row, STR_SC_CRY);
+  set_switch(row, settings().showcase_cry, on_cry);
+}
+
 const SettingsRow kRows[] = {
     {SETTINGS_ROW_H, row_interval},
     {SETTINGS_ROW_H, row_order},
     {SETTINGS_ROW_H, row_source},
+    {SETTINGS_ROW_H, row_cry},
 };
 
 void on_delete(lv_event_t *) { s_summary = nullptr; }

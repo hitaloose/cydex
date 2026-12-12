@@ -13,13 +13,17 @@ struct AppSettings {
   // depois do pôr do sol (logic/Sun), só com localidade e hora (NTP).
   uint8_t brightness = 70;          // 10..100 %
   uint8_t brightness_night = 30;    // 5..100 %
-  bool sound = true;                // clique ao tocar (alto-falante no GPIO 26)
+  // Volume do alto-falante (GPIO 26): clique ao tocar, bipe e cry da Vitrine.
+  // 0 = mudo. Aplicar com speaker_set_volume().
+  uint8_t volume = 50;              // 0..100 %
+  bool flip = false;                // tela girada 180° (display_set_flipped)
   bool open_grid = false;           // tile Lista do Menu abre a Grade
   uint16_t screen_off_min = 2;      // SCREEN_OFF_MIN (logic/Showcase.h); 0 = nunca
   uint16_t showcase_interval_s = 60;  // SHOWCASE_INTERVALS_S
   bool showcase_random = false;
   uint8_t showcase_source = 0;      // ShowcaseSource (logic/Showcase.h): 0 capt, 1 vistos, 2 todos
   bool showcase_on_boot = false;    // Boot vai direto pra Vitrine
+  bool showcase_cry = true;         // aviso na Vitrine toca o cry da espécie (senão o bipe)
   // Localidade: vem do app do computador (PUT /location). settings_save_location().
   bool has_location = false;
   float lat = 0, lon = 0;  // graus, leste positivo

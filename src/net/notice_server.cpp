@@ -646,14 +646,15 @@ static void get_location() {
 // opções que a UI aceita, pro app não ter que saber de cor.
 static void get_settings() {
   const AppSettings &st = settings();
-  char body[384];
+  char body[448];
   size_t n = (size_t)snprintf(
       body, sizeof(body),
-      "{\"bright\":%u,\"bright_n\":%u,\"off_min\":%u,\"sound\":%s,\"grid\":%s,"
-      "\"sc_int\":%u,\"sc_rand\":%s,\"sc_src\":%u,\"sc_boot\":%s,\"lang\":\"%s\",\"off_opts\":[",
-      st.brightness, st.brightness_night, st.screen_off_min, st.sound ? "true" : "false",
-      st.open_grid ? "true" : "false", st.showcase_interval_s, st.showcase_random ? "true" : "false",
-      st.showcase_source, st.showcase_on_boot ? "true" : "false", i18n_lang_code(i18n_lang()));
+      "{\"bright\":%u,\"bright_n\":%u,\"off_min\":%u,\"sound\":%s,\"vol\":%u,\"flip\":%s,\"grid\":%s,"
+      "\"sc_int\":%u,\"sc_rand\":%s,\"sc_src\":%u,\"sc_boot\":%s,\"sc_cry\":%s,\"lang\":\"%s\",\"off_opts\":[",
+      st.brightness, st.brightness_night, st.screen_off_min, st.volume ? "true" : "false", st.volume,
+      st.flip ? "true" : "false", st.open_grid ? "true" : "false", st.showcase_interval_s, st.showcase_random ? "true" : "false",
+      st.showcase_source, st.showcase_on_boot ? "true" : "false",
+      st.showcase_cry ? "true" : "false", i18n_lang_code(i18n_lang()));
   for (uint8_t i = 0; i < SCREEN_OFF_COUNT && n < sizeof(body); i++)
     n += (size_t)snprintf(body + n, sizeof(body) - n, "%s%u", i ? "," : "", SCREEN_OFF_MIN[i]);
   n += (size_t)snprintf(body + n, sizeof(body) - n, "],\"sc_int_opts\":[");
@@ -748,7 +749,7 @@ static void finish() {
     // api 7: /status com until (contagem) e em ordem do id.
     // Os clientes conferem antes de usar.
     char body[96];
-    snprintf(body, sizeof(body), "{\"name\":\"CYDex\",\"version\":\"" CYDEX_VERSION "\",\"api\":7,\"rssi\":%d}",
+    snprintf(body, sizeof(body), "{\"name\":\"CYDex\",\"version\":\"" CYDEX_VERSION "\",\"api\":10,\"rssi\":%d}",
              (int)WiFi.RSSI());
     reply(200, "OK", body);
     return;

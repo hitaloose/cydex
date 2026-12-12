@@ -25,7 +25,7 @@ A interface não tem scroll, animação nem tema claro, de propósito: cada toqu
 
 - **ESP32-2432S028** (a versão sem "R"). O controlador do display é **ST7789**, apesar de a serigrafia dizer ILI9341. A placa não tem PSRAM.
 - Cartão **microSD em FAT32**.
-- Opcional: alto-falante no conector **P4 ("SPEAK")** para o som ao tocar.
+- Opcional: alto-falante no conector **P4 ("SPEAK")** para o som ao tocar e o cry da espécie quando chega um aviso na Vitrine.
 
 Os pinos estão em [`include/board_pins.h`](../include/board_pins.h) e a configuração do display em [`include/tft_setup.h`](../include/tft_setup.h). A versão "R" ou outras variantes do CYD podem precisar de outro driver ou de outra ordem de cores.
 
@@ -33,7 +33,7 @@ Os pinos estão em [`include/board_pins.h`](../include/board_pins.h) e a configu
 
 ### 1. Gerar o cartão SD
 
-Requer Python 3.9+ e Pillow (`pip install pillow`).
+Requer Python 3.9+ e Pillow (`pip install pillow`). Para os cries (o som da espécie na Vitrine), também o `ffmpeg` no PATH; sem ele o `cries.bin` não é gerado e o aviso toca o bipe.
 
 ```sh
 python3 tools/build_sd.py --out build/sd
@@ -47,6 +47,7 @@ build/sd/
   cydex/sprites_96.bin    sprites 96×96 (Ficha e Vitrine)
   cydex/sprites_64.bin    sprites 64×64 (Evolução)
   cydex/sprites_48.bin    sprites 48×48 (Grade)
+  cydex/cries.bin         cry de cada espécie (aviso na Vitrine)
   saves/                  coloque seus saves aqui
 ```
 

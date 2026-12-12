@@ -45,6 +45,8 @@ struct ChoiceSpec {
 };
 void settings_choice_open(const ChoiceSpec &spec);
 lv_obj_t *showcase_screen_create();
+// Espécie na tela da Vitrine (pro cry do aviso); 0 fora dela ou sem nenhuma.
+uint16_t showcase_current_species();
 // Balões dos avisos sobre a Vitrine (15b): até 3, na ordem dada (o mais
 // importante em cima). `on_tap` no toque de um balão, com o índice em
 // user_data (o resto da tela continua saindo pro Menu). Balão de aviso com

@@ -6,6 +6,7 @@
 #include "dex/Dex.h"
 #include "dex/DexStatus.h"
 #include "dex/SpeciesRecord.h"
+#include "dex/CryFile.h"
 #include "dex/SpriteFile.h"
 #include "dex/StatusCache.h"
 #include "logic/Catalog.h"
@@ -18,6 +19,7 @@
 #include "logic/Showcase.h"
 #include "logic/Sun.h"
 #include "logic/WakeLease.h"
+#include "logic/ButtonPress.h"
 #include "saves/SaveFormat.h"
 #include "saves/SaveName.h"
 #include "saves/gen3/Gen3Sections.h"
@@ -146,6 +148,40 @@ void test_sprite_file_header_and_offsets() {
   TEST_ASSERT_EQUAL(16 + 4612 * 24, sprite_record_offset(48, 25));
   h[10] ^= 1;  // tamanho de registro incoerente
   TEST_ASSERT_FALSE(sprite_header_decode(h, &out));
+}
+
+void test_cry_file_header_and_entries() {
+  // 3 espécies a 10 kHz, maior cry 20000 B. Índice termina em 16 + 3*8 = 40.
+  uint8_t h[CRY_HEADER_SIZE] = {'C', 'Y', 'C', 'R', 1, 0, 3, 0, 0x10, 0x27, 0x20, 0x4E};
+  CryFileHeader hdr;
+  TEST_ASSERT_TRUE(cry_header_decode(h, &hdr));
+  TEST_ASSERT_EQUAL(3, hdr.count);
+  TEST_ASSERT_EQUAL(10000, hdr.rate);
+  TEST_ASSERT_EQUAL(20000, hdr.max_len);
+  TEST_ASSERT_EQUAL(16, cry_entry_offset(1));
+  TEST_ASSERT_EQUAL(32, cry_entry_offset(3));
+
+  const uint32_t file_size = 40 + 500;
+  CryEntry e;
+  uint8_t ok[8] = {40, 0, 0, 0, 0xF4, 0x01, 0, 0};  // 40, 500
+  TEST_ASSERT_TRUE(cry_entry_decode(ok, hdr, file_size, &e));
+  TEST_ASSERT_EQUAL(40, e.offset);
+  TEST_ASSERT_EQUAL(500, e.len);
+  uint8_t none[8] = {0};
+  TEST_ASSERT_TRUE(cry_entry_decode(none, hdr, file_size, &e));
+  TEST_ASSERT_EQUAL(0, e.len);
+  uint8_t past_end[8] = {41, 0, 0, 0, 0xF4, 0x01, 0, 0};  // passa 1 B do fim
+  TEST_ASSERT_FALSE(cry_entry_decode(past_end, hdr, file_size, &e));
+  uint8_t in_index[8] = {16, 0, 0, 0, 4, 0, 0, 0};  // aponta pro índice
+  TEST_ASSERT_FALSE(cry_entry_decode(in_index, hdr, file_size, &e));
+  uint8_t too_long[8] = {40, 0, 0, 0, 0x21, 0x4E, 0, 0};  // 20001 > max_len
+  TEST_ASSERT_FALSE(cry_entry_decode(too_long, hdr, 100000, &e));
+
+  h[0] = 'X';
+  TEST_ASSERT_FALSE(cry_header_decode(h, &hdr));
+  h[0] = 'C';
+  h[4] = 2;  // versão desconhecida
+  TEST_ASSERT_FALSE(cry_header_decode(h, &hdr));
 }
 
 // ---------- StatusCache ----------
@@ -778,6 +814,68 @@ void test_sun_parse_location() {
   TEST_ASSERT_EQUAL_STRING("tz", sun_parse_location("lat=0&lon=0", &lat, &lon, &tz));
 }
 
+// ---------- ButtonPress (botão físico) ----------
+
+static void expect_button(ButtonPress &b, bool down, uint32_t ms, ButtonEvent want) {
+  TEST_ASSERT_EQUAL_UINT8((uint8_t)want, (uint8_t)b.update(down, ms));
+}
+
+// Botão solto e estável em `ms`.
+static void button_settle(ButtonPress &b, uint32_t ms) {
+  expect_button(b, false, ms - 40, ButtonEvent::None);
+  expect_button(b, false, ms, ButtonEvent::None);
+}
+
+void test_button_short_and_bounce() {
+  ButtonPress b;
+  button_settle(b, 100);
+  expect_button(b, true, 110, ButtonEvent::None);
+  expect_button(b, false, 120, ButtonEvent::None);  // repique
+  expect_button(b, true, 130, ButtonEvent::None);
+  expect_button(b, true, 150, ButtonEvent::None);
+  expect_button(b, true, 160, ButtonEvent::Press);
+  expect_button(b, true, 300, ButtonEvent::None);
+  expect_button(b, false, 310, ButtonEvent::None);
+  expect_button(b, false, 340, ButtonEvent::Short);
+  expect_button(b, false, 5000, ButtonEvent::None);
+}
+
+void test_button_long_once() {
+  ButtonPress b;
+  button_settle(b, 100);
+  expect_button(b, true, 110, ButtonEvent::None);
+  expect_button(b, true, 140, ButtonEvent::Press);
+  expect_button(b, true, 1139, ButtonEvent::None);
+  expect_button(b, true, 1140, ButtonEvent::Long);
+  expect_button(b, true, 5000, ButtonEvent::None);
+  expect_button(b, false, 5010, ButtonEvent::None);
+  expect_button(b, false, 5040, ButtonEvent::None);  // não vira Short
+}
+
+void test_button_held_at_boot_and_swallow() {
+  ButtonPress b;
+  expect_button(b, true, 10, ButtonEvent::None);
+  expect_button(b, true, 5000, ButtonEvent::None);
+  expect_button(b, false, 5010, ButtonEvent::None);
+  expect_button(b, false, 5040, ButtonEvent::None);
+  expect_button(b, true, 6000, ButtonEvent::None);
+  expect_button(b, true, 6030, ButtonEvent::Press);
+  b.swallow();
+  expect_button(b, true, 8000, ButtonEvent::None);
+  expect_button(b, false, 8010, ButtonEvent::None);
+  expect_button(b, false, 8040, ButtonEvent::None);
+}
+
+void test_button_millis_wrap() {
+  ButtonPress b;
+  uint32_t t = 0xFFFFFFFFu - 500;
+  button_settle(b, t);
+  expect_button(b, true, t + 10, ButtonEvent::None);
+  expect_button(b, true, t + 40, ButtonEvent::Press);
+  expect_button(b, true, t + 1039, ButtonEvent::None);
+  expect_button(b, true, t + 1040, ButtonEvent::Long);
+}
+
 // ---------- WakeLease (POST /wake?ttl) ----------
 
 void test_wake_lease_renew_and_expire() {
@@ -853,6 +951,22 @@ void test_settings_patch_reads_fields() {
   TEST_ASSERT_EQUAL_STRING("en", p.lang);
   TEST_ASSERT_TRUE(p.has_grid);
   TEST_ASSERT_FALSE(p.grid);
+
+  TEST_ASSERT_NULL(settings_patch_parse("sc_cry=0", &p));
+  TEST_ASSERT_TRUE(p.has_sc_cry);
+  TEST_ASSERT_FALSE(p.sc_cry);
+  TEST_ASSERT_EQUAL_STRING("sc_cry", settings_patch_parse("sc_cry=2", &p));
+  TEST_ASSERT_NULL(settings_patch_parse("vol=0", &p));
+  TEST_ASSERT_TRUE(p.has_vol);
+  TEST_ASSERT_EQUAL(0, p.vol);
+  TEST_ASSERT_FALSE(p.empty());
+  TEST_ASSERT_EQUAL_STRING("vol", settings_patch_parse("vol=101", &p));
+  TEST_ASSERT_EQUAL_STRING("vol", settings_patch_parse("vol=", &p));
+  TEST_ASSERT_NULL(settings_patch_parse("flip=1", &p));
+  TEST_ASSERT_TRUE(p.has_flip && p.flip);
+  TEST_ASSERT_NULL(settings_patch_parse("flip=0", &p));
+  TEST_ASSERT_TRUE(p.has_flip);
+  TEST_ASSERT_FALSE(p.flip);
 }
 
 void test_settings_patch_rejects() {
@@ -869,6 +983,7 @@ void test_settings_patch_rejects() {
   TEST_ASSERT_EQUAL_STRING("sc_int", settings_patch_parse("sc_int=45", &p));
   TEST_ASSERT_EQUAL_STRING("sc_src", settings_patch_parse("sc_src=4", &p));
   TEST_ASSERT_EQUAL_STRING("sound", settings_patch_parse("sound=yes", &p));
+  TEST_ASSERT_EQUAL_STRING("flip", settings_patch_parse("flip=2", &p));
   TEST_ASSERT_EQUAL_STRING("lang", settings_patch_parse("lang=xx", &p));
   TEST_ASSERT_EQUAL_STRING("lang", settings_patch_parse("lang=pt", &p));
   TEST_ASSERT_EQUAL_STRING("bogus", settings_patch_parse("bogus=1", &p));
@@ -886,6 +1001,7 @@ int main() {
   RUN_TEST(test_species_record_rejects_bad_type_and_unterminated_name);
   RUN_TEST(test_species_header);
   RUN_TEST(test_sprite_file_header_and_offsets);
+  RUN_TEST(test_cry_file_header_and_entries);
   RUN_TEST(test_signature_is_order_independent);
   RUN_TEST(test_cache_roundtrip_and_invalidation);
   RUN_TEST(test_pager_basics);
@@ -919,6 +1035,10 @@ int main() {
   RUN_TEST(test_sun_polar);
   RUN_TEST(test_sun_format_wraps);
   RUN_TEST(test_sun_parse_location);
+  RUN_TEST(test_button_short_and_bounce);
+  RUN_TEST(test_button_long_once);
+  RUN_TEST(test_button_held_at_boot_and_swallow);
+  RUN_TEST(test_button_millis_wrap);
   RUN_TEST(test_wake_lease_renew_and_expire);
   RUN_TEST(test_wake_lease_millis_wrap);
   RUN_TEST(test_wake_lease_parse);

@@ -71,7 +71,8 @@ const char *const LANG_PT_BR_STRINGS[STR_COUNT] = {
     [STR_PROGRESS_SEEN] = "vistos",
 
     [STR_SET_BRIGHTNESS] = "Brilho de dia",
-    [STR_SET_SOUND] = "Som ao tocar",
+    [STR_SET_VOLUME] = "Volume",
+    [STR_SET_FLIP] = "Girar tela",
     [STR_SET_OPEN_IN] = "Catálogo em",
     [STR_SET_SCREEN_OFF] = "Apagar tela",
     [STR_SET_MINUTES_FMT] = "%u min",
@@ -95,6 +96,7 @@ const char *const LANG_PT_BR_STRINGS[STR_COUNT] = {
     [STR_SC_SHOW_SEEN] = "Vistos",
     [STR_SC_SHOW_ALL] = "Todos",
     [STR_SC_START] = "Iniciar vitrine",
+    [STR_SC_CRY] = "Cry nos avisos",
     [STR_SC_ON_BOOT] = "Ao ligar",
     [STR_SC_SUMMARY_H_FMT] = "%u espécies · ciclo completo em %u h",
     [STR_SC_SUMMARY_MIN_FMT] = "%u espécies · ciclo completo em %u min",

@@ -107,7 +107,8 @@ typedef enum {
 
   /* Ajustes */
   STR_SET_BRIGHTNESS,
-  STR_SET_SOUND,
+  STR_SET_VOLUME,
+  STR_SET_FLIP,           /* girar a tela 180° */
   STR_SET_OPEN_IN,
   STR_SET_SCREEN_OFF,
   STR_SET_MINUTES_FMT,
@@ -134,6 +135,7 @@ typedef enum {
   STR_SC_SHOW_ALL,
   STR_SC_START,
   STR_SC_ON_BOOT,
+  STR_SC_CRY,
   STR_SC_SUMMARY_H_FMT,
   STR_SC_SUMMARY_MIN_FMT,
 

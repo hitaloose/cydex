@@ -1,6 +1,7 @@
 #include "display.h"
 
 #include "board_pins.h"
+#include "hal/touch.h"
 #include "util/early_alloc.h"
 #include "util/log.h"
 
@@ -33,6 +34,17 @@ void display_init() {
   tft.setRotation(1);  // paisagem
   tft.fillScreen(TFT_BLACK);
   LOG_I(TAG, "TFT ok — %dx%d, rotation=1", tft.width(), tft.height());
+}
+
+void display_set_flipped(bool flipped) {
+  // 1 e 3 são a mesma paisagem 320x240, a 180° uma da outra.
+  uint8_t rotation = flipped ? 3 : 1;
+  if (tft.getRotation() == rotation) return;
+  tft.setRotation(rotation);
+  touch_set_flipped(flipped);
+  // O painel guarda a imagem antiga na orientação antiga até redesenhar.
+  lv_obj_invalidate(lv_scr_act());
+  LOG_I(TAG, "rotation=%u", rotation);
 }
 
 void display_self_test() {

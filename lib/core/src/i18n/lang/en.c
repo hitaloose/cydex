@@ -71,7 +71,8 @@ const char *const LANG_EN_STRINGS[STR_COUNT] = {
     [STR_PROGRESS_SEEN] = "seen",
 
     [STR_SET_BRIGHTNESS] = "Day light",
-    [STR_SET_SOUND] = "Touch sound",
+    [STR_SET_VOLUME] = "Volume",
+    [STR_SET_FLIP] = "Rotate screen",
     [STR_SET_OPEN_IN] = "Catalog in",
     [STR_SET_SCREEN_OFF] = "Screen off",
     [STR_SET_MINUTES_FMT] = "%u min",
@@ -95,6 +96,7 @@ const char *const LANG_EN_STRINGS[STR_COUNT] = {
     [STR_SC_SHOW_SEEN] = "Seen",
     [STR_SC_SHOW_ALL] = "All",
     [STR_SC_START] = "Start showcase",
+    [STR_SC_CRY] = "Cry on notices",
     [STR_SC_ON_BOOT] = "On power-up",
     [STR_SC_SUMMARY_H_FMT] = "%u species · full cycle in %u h",
     [STR_SC_SUMMARY_MIN_FMT] = "%u species · full cycle in %u min",

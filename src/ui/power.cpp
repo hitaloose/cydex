@@ -50,7 +50,7 @@ static bool touch_filter(bool pressed) {
 }
 
 static void on_press() {
-  if (settings().sound) speaker_click();
+  if (settings().volume) speaker_click();
   // Quem toca está usando o CYD: o prazo do computador não apaga mais a tela.
   if (s_lease.active()) {
     s_lease.clear();
@@ -58,8 +58,20 @@ static void on_press() {
   }
 }
 
+bool power_button_press() {
+  if (s_asleep) {
+    s_remote = false;  // como o toque
+    wake();
+    return true;
+  }
+  on_press();
+  lv_disp_trig_activity(nullptr);
+  return false;
+}
+
 void power_init() {
   speaker_init();
+  speaker_set_volume(settings().volume);
   touch_set_filter(touch_filter);
   touch_set_press_hook(on_press);
   power_use_normal_level();

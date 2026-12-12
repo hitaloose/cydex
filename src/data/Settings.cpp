@@ -19,7 +19,9 @@ static const char *NS = "cydex";
 static const char *KEY_LANG = "lang";
 // Chaves da NVS: no máximo 15 caracteres.
 static const char *KEY_BRIGHT = "bright";
-static const char *KEY_SOUND = "sound";
+static const char *KEY_SOUND = "sound";  // antiga (bool): só lida se faltar a "vol"
+static const char *KEY_VOL = "vol";
+static const char *KEY_FLIP = "flip";
 static const char *KEY_GRID = "open_grid";
 static const char *KEY_OFF = "off_min";
 static const char *KEY_SC_INT = "sc_int";
@@ -30,6 +32,7 @@ static const char *KEY_SC_SRC = "sc_src";
 static const char *KEY_SC_BRIGHT_OLD = "sc_bright";
 static const char *KEY_SC_BRIGHT_N_OLD = "sc_bright_n";
 static const char *KEY_SC_BOOT = "sc_boot";
+static const char *KEY_SC_CRY = "sc_cry";
 static const char *KEY_BRIGHT_N = "bright_n";
 static const char *KEY_LOC_LAT = "loc_lat";  // ausente = sem localidade
 static const char *KEY_LOC_LON = "loc_lon";
@@ -53,7 +56,9 @@ void settings_init() {
   AppSettings d;  // padrões
   AppSettings &s = s_settings;
   s.brightness = clamp_pct(p.isKey(KEY_BRIGHT) ? p.getUChar(KEY_BRIGHT) : d.brightness, 10);
-  s.sound = p.isKey(KEY_SOUND) ? p.getBool(KEY_SOUND) : d.sound;
+  if (p.isKey(KEY_VOL)) s.volume = p.getUChar(KEY_VOL) > 100 ? 100 : p.getUChar(KEY_VOL);
+  else s.volume = p.isKey(KEY_SOUND) && !p.getBool(KEY_SOUND) ? 0 : d.volume;
+  s.flip = p.isKey(KEY_FLIP) ? p.getBool(KEY_FLIP) : d.flip;
   s.open_grid = p.isKey(KEY_GRID) ? p.getBool(KEY_GRID) : d.open_grid;
   uint16_t off = p.isKey(KEY_OFF) ? p.getUShort(KEY_OFF) : d.screen_off_min;
   s.screen_off_min = SCREEN_OFF_MIN[option_index(SCREEN_OFF_MIN, SCREEN_OFF_COUNT, off)];
@@ -66,6 +71,7 @@ void settings_init() {
   else s.showcase_source = d.showcase_source;
   if (s.showcase_source >= SHOWCASE_SOURCE_COUNT) s.showcase_source = d.showcase_source;
   s.showcase_on_boot = p.isKey(KEY_SC_BOOT) ? p.getBool(KEY_SC_BOOT) : d.showcase_on_boot;
+  s.showcase_cry = p.isKey(KEY_SC_CRY) ? p.getBool(KEY_SC_CRY) : d.showcase_cry;
   // Dia e noite seguem nas chaves de antes (o brilho normal de dia e de noite).
   s.brightness_night =
       clamp_pct(p.isKey(KEY_BRIGHT_N) ? p.getUChar(KEY_BRIGHT_N) : d.brightness_night, 5);
@@ -88,8 +94,8 @@ void settings_init() {
   }
   p.end();
   i18n_set_lang(i18n_lang_from_code(code.c_str()));
-  LOG_I(TAG, "idioma=%s brilho=%u%%/%u%% som=%u grade=%u apagar=%umin vitrine=%us/%s/%u%s",
-        i18n_lang_code(i18n_lang()), s.brightness, s.brightness_night, s.sound, s.open_grid,
+  LOG_I(TAG, "idioma=%s brilho=%u%%/%u%% vol=%u%% grade=%u apagar=%umin vitrine=%us/%s/%u%s",
+        i18n_lang_code(i18n_lang()), s.brightness, s.brightness_night, s.volume, s.open_grid,
         s.screen_off_min, s.showcase_interval_s, s.showcase_random ? "aleat" : "seq",
         s.showcase_source, s.showcase_on_boot ? " (abre no boot)" : "");
   LOG_I(TAG, "local=%s%.3f,%.3f tz=%d", s.has_location ? "" : "(nenhuma) ", s.lat, s.lon, s.tz_min);
@@ -104,13 +110,16 @@ void settings_save() {
   p.begin(NS, false);
   // put* só grava na flash se o valor mudou (a NVS compara antes).
   p.putUChar(KEY_BRIGHT, s.brightness);
-  p.putBool(KEY_SOUND, s.sound);
+  p.putUChar(KEY_VOL, s.volume);
+  if (p.isKey(KEY_SOUND)) p.remove(KEY_SOUND);
+  p.putBool(KEY_FLIP, s.flip);
   p.putBool(KEY_GRID, s.open_grid);
   p.putUShort(KEY_OFF, s.screen_off_min);
   p.putUShort(KEY_SC_INT, s.showcase_interval_s);
   p.putBool(KEY_SC_RAND, s.showcase_random);
   p.putUChar(KEY_SC_SRC, s.showcase_source);
   p.putBool(KEY_SC_BOOT, s.showcase_on_boot);
+  p.putBool(KEY_SC_CRY, s.showcase_cry);
   p.putUChar(KEY_BRIGHT_N, s.brightness_night);
   p.end();
 }

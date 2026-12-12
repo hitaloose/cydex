@@ -4,6 +4,7 @@
 
 #include <cstdio>
 
+#include "data/CryLoader.h"
 #include "data/Settings.h"
 #include "hal/speaker.h"
 #include "net/notice_server.h"
@@ -157,10 +158,27 @@ const lv_img_dsc_t *notice_icon_12(NoticeIcon icon) {
   }
 }
 
+// Na Vitrine o aviso toca o cry da espécie na tela; fora dela, sem cries.bin
+// ou sem memória, o bipe. Com um cry tocando, deixa terminar (não empilha).
+static void play_arrival_sound() {
+  if (speaker_pcm_busy()) return;
+  if (nav_current() == Screen::Showcase && settings().showcase_cry) {
+    uint8_t *buf;
+    uint32_t len;
+    uint16_t rate;
+    uint16_t n = showcase_current_species();
+    if (n && cry_load(n, &buf, &len, &rate)) {
+      if (speaker_play_pcm(buf, len, rate, cry_free)) return;
+      cry_free(buf);
+    }
+  }
+  speaker_chime();
+}
+
 void notice_tick() {
   uint8_t arrivals = notice_take_arrivals();
   if (arrivals & NOTICE_ARRIVAL_WAKE) power_wake();
-  if ((arrivals & NOTICE_ARRIVAL_SOUND) && settings().sound) speaker_chime();
+  if ((arrivals & NOTICE_ARRIVAL_SOUND) && settings().volume) play_arrival_sound();
   NoticeBoard &board = notices();
   board.expire(millis());  // mesmo relógio do notice_server (posted_ms)
   statuses().expire(millis());  // a Vitrine vê pela versão
